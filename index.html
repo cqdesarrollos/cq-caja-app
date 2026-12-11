@@ -1991,6 +1991,35 @@ body{overflow-x:hidden!important}
   .cq-debt-actions .cq-debt-secondary .cq-debt-icon{width:19px;height:19px}
 }
 </style>
+<style id="cq-santander-usd-colores-20261211">
+/* Solo Santander u$s: más contraste entre gastos e ingresos; saldo y custodia intactos. */
+#view-santander-usd .cq-account-action:not(.cq-account-action-ingreso):not(.cq-account-action-custodia){
+  --cq-action-color:#2454D3 !important;--cq-action-tint:#DDE8FF !important;
+  color:#2454D3 !important;background:#DDE8FF !important;border-color:#C4D6FF !important;
+}
+#view-santander-usd .cq-account-action:not(.cq-account-action-ingreso):not(.cq-account-action-custodia) svg{background:#2454D3 !important}
+#view-santander-usd .cq-account-action.cq-account-action-ingreso{
+  --cq-action-color:#11823B !important;--cq-action-tint:#DDF6E5 !important;
+  color:#4F7C16 !important;background:#DDF6E5 !important;border-color:#C5EBCF !important;
+}
+#view-santander-usd .cq-account-action.cq-account-action-ingreso svg{background:#4F9A13 !important}
+#view-santander-usd .cq-su-gasto{border-left:4px solid #2454D3;background:linear-gradient(90deg,#F2F6FF 0,#FFFFFF 34px,#FFFFFF 100%) !important}
+#view-santander-usd .cq-su-ingreso{border-left:4px solid #11823B;background:linear-gradient(90deg,#F2FBF5 0,#FFFFFF 34px,#FFFFFF 100%) !important}
+#view-santander-usd .cq-su-gasto .gasto-val,
+#view-santander-usd .cq-su-total-gasto .cq-filter-total-value{color:#2454D3 !important}
+#view-santander-usd .cq-su-gasto .gasto-tag{
+  color:#2454D3 !important;background:#E3ECFF !important;border:1px solid #C7D7FF !important;
+}
+#view-santander-usd .cq-su-total-gasto .cq-filter-total-card,
+#view-santander-usd .cq-su-total-gasto{background:linear-gradient(180deg,#F7FAFF 0,#EEF4FF 100%) !important;border-color:#D6E3FF !important}
+#view-santander-usd .cq-su-ingreso .gasto-val,
+#view-santander-usd .cq-su-total-ingreso .cq-filter-total-value{color:#11823B !important}
+#view-santander-usd .cq-su-ingreso .gasto-tag{
+  color:#11823B !important;background:#E5F7EA !important;border:1px solid #C9EBD3 !important;
+}
+#view-santander-usd .cq-su-total-ingreso .cq-filter-total-card,
+#view-santander-usd .cq-su-total-ingreso{background:linear-gradient(180deg,#F7FDF8 0,#EFFAF1 100%) !important;border-color:#D7EEDD !important}
+</style>
 </head>
 <body>
 
@@ -6326,8 +6355,8 @@ function renderFondo(tipo){
   var usdGastos=esPesos?filtradosGasto.reduce(function(s,m){return s+(m.tc?m.monto/m.tc:0);},0):0;
   var usdIngresos=esPesos?filtradosIngreso.reduce(function(s,m){return s+(m.tc?m.monto/m.tc:0);},0):0;
   var totalHtml='<div class="filtro-total">'
-    +'<div class="cq-filter-total-card"><div class="cq-filter-total-label"><span>Gastos</span><span class="cq-filter-count">'+filtradosGasto.length+'</span></div><span class="cq-filter-total-value" style="color:'+gastoColor+'">'+cfg.fmt(totalGastos)+'</span>'+(esPesos?'<span class="cq-filter-total-usd">≈ '+fmtU(usdGastos)+'</span>':'')+'</div>'
-    +'<div class="cq-filter-total-card"><div class="cq-filter-total-label"><span>Ingresos</span><span class="cq-filter-count">'+filtradosIngreso.length+'</span></div><span class="cq-filter-total-value" style="color:#0A6E3A">'+cfg.fmt(totalIngresosFiltrados)+'</span>'+(esPesos?'<span class="cq-filter-total-usd">≈ '+fmtU(usdIngresos)+'</span>':'')+'</div>'
+    +'<div class="cq-filter-total-card'+(tipo==='santander-usd'?' cq-su-total-gasto':'')+'"><div class="cq-filter-total-label"><span>Gastos</span><span class="cq-filter-count">'+filtradosGasto.length+'</span></div><span class="cq-filter-total-value" style="color:'+gastoColor+'">'+cfg.fmt(totalGastos)+'</span>'+(esPesos?'<span class="cq-filter-total-usd">≈ '+fmtU(usdGastos)+'</span>':'')+'</div>'
+    +'<div class="cq-filter-total-card'+(tipo==='santander-usd'?' cq-su-total-ingreso':'')+'"><div class="cq-filter-total-label"><span>Ingresos</span><span class="cq-filter-count">'+filtradosIngreso.length+'</span></div><span class="cq-filter-total-value" style="color:#0A6E3A">'+cfg.fmt(totalIngresosFiltrados)+'</span>'+(esPesos?'<span class="cq-filter-total-usd">≈ '+fmtU(usdIngresos)+'</span>':'')+'</div>'
     +'</div>';
   if(!filtrada.length){
     document.getElementById(listaId).innerHTML=filtroBar+totalHtml+'<div class="card"><div class="empty">No hay movimientos para ese filtro.</div></div>';
@@ -6338,7 +6367,7 @@ function renderFondo(tipo){
     var isIng=m.tipo==='ingreso';
     var anotado=false;
     var esNuevo=esNuevoDeOtro(m); if(esNuevo)tieneNuevos=true;
-    return '<div class="gasto-row'+(anotado?' anotado':'')+(esNuevo?' nuevo':'')+'">'
+    return '<div class="gasto-row'+(tipo==='santander-usd'?(isIng?' cq-su-ingreso':' cq-su-gasto'):'')+(anotado?' anotado':'')+(esNuevo?' nuevo':'')+'">'
       +'<div class="gasto-fecha">'+fmtFecha(m.fecha)+'</div>'
       +'<div class="gasto-main"><div class="gasto-desc">'+(isIng?(m.desc||'Ingreso'):((tipo==='fondo-pesos'||tipo==='santander')?cqCajaTituloMovimiento(m,'Gasto'):(m.desc||'Gasto')))+badgeNuevo(m)+'</div>'
       +'<div class="gasto-meta"><span class="gasto-tag" style="background:'+(isIng?'#EBF7F0':gastoTint)+';color:'+(isIng?'#0A6E3A':gastoColor)+'">'+(m.retiroSocios?'CUSTODIA':(isIng?'INGRESO':'GASTO'))+'</span>'+(m.retiroSocios?' · '+m.retiroSocio:(m.tc?' TC '+m.tc:''))+'</div>'
