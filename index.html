@@ -1950,6 +1950,47 @@ body{overflow-x:hidden!important}
   .cq-account-actions .cq-account-action-custodia span{font-size:10.5px}
 }
 </style>
+<style id="cq-debt-fintech-actions">
+/* Deuda de socios: acción principal y dos acciones secundarias. */
+.cq-debt-actions{display:grid;gap:8px;margin:0 0 10px}
+.cq-debt-actions .cq-debt-primary{
+  width:100%;min-height:56px;padding:7px 12px;border:0;border-radius:999px;
+  background:var(--cq-debt-accent);color:#fff;
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  font-size:14px;font-weight:800;letter-spacing:0;
+}
+.cq-debt-actions .cq-debt-icon{
+  flex:0 0 auto;width:28px;height:28px;display:flex;
+  align-items:center;justify-content:center;border-radius:50%;
+  background:var(--cq-debt-icon-color);color:#fff;
+}
+.cq-debt-actions .cq-debt-primary .cq-debt-icon{
+  width:38px;height:38px;background:rgba(255,255,255,.23);
+}
+.cq-debt-actions .cq-debt-icon svg{
+  width:18px;height:18px;display:block;fill:none;stroke:currentColor;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round;
+}
+.cq-debt-actions .cq-debt-primary .cq-debt-icon svg{width:23px;height:23px}
+.cq-debt-actions .cq-debt-secondary{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+}
+.cq-debt-actions .cq-debt-secondary[hidden]{display:none!important}
+.cq-debt-actions .cq-debt-secondary .btn{
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  min-width:0;min-height:45px;padding:5px 7px;border-radius:999px;
+  border:1px solid var(--cq-debt-icon-color);background:#fff;color:var(--cq-debt-icon-color);
+  font-size:12px;font-weight:800;line-height:1.15;letter-spacing:0;text-align:center;
+}
+.cq-debt-actions .cq-debt-partial{--cq-debt-icon-color:#B57926}
+.cq-debt-actions .cq-debt-settle{--cq-debt-icon-color:#107A68}
+.cq-debt-actions .btn:active{transform:scale(.98)}
+.cq-debt-actions .btn:focus-visible{outline:2px solid #1C3D35;outline-offset:2px}
+@media(max-width:350px){
+  .cq-debt-actions .cq-debt-secondary .btn{font-size:11px;gap:5px;padding:5px}
+  .cq-debt-actions .cq-debt-secondary .cq-debt-icon{width:26px;height:26px}
+}
+</style>
 </head>
 <body>
 
@@ -2372,8 +2413,12 @@ body{overflow-x:hidden!important}
   <!-- ══════════ DEUDA $ ══════════ -->
   <div id="view-deuda-pesos">
     <div class="balanza" id="balanza-pesos"></div>
-    <div style="display:flex;gap:8px;margin-bottom:10px">
-      <button class="btn btn-full" style="background:#2B7BE0;color:#fff" onclick="openGastoDeuda('pesos')">+ Cargar gasto</button>
+    <div class="cq-debt-actions" style="--cq-debt-accent:#2B7BE0">
+      <button type="button" class="btn cq-debt-primary" onclick="openGastoDeuda('pesos')"><span class="cq-debt-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></span><span>Cargar gasto</span></button>
+      <div class="cq-debt-secondary" id="cq-debt-secondary-pesos" hidden>
+        <button type="button" class="btn cq-debt-partial" onclick="openPagoParcial('pesos')"><span class="cq-debt-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 8h18m-4-4 4 4-4 4M21 16H3m4-4-4 4 4 4"/></svg></span><span>Pago parcial</span></button>
+        <button type="button" class="btn cq-debt-settle" onclick="openLiquidar('pesos')"><span class="cq-debt-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12 4 4L19 6"/></svg></span><span>Liquidar deuda</span></button>
+      </div>
     </div>
     <div class="sec-ttl">Historial</div>
     <div id="lista-deuda-pesos"></div>
@@ -2382,8 +2427,12 @@ body{overflow-x:hidden!important}
   <!-- ══════════ DEUDA U$S ══════════ -->
   <div id="view-deuda-usd" style="display:none">
     <div class="balanza" id="balanza-usd"></div>
-    <div style="display:flex;gap:8px;margin-bottom:10px">
-      <button class="btn btn-full" style="background:#3A8A20;color:#fff" onclick="openGastoDeuda('usd')">+ Cargar gasto</button>
+    <div class="cq-debt-actions" style="--cq-debt-accent:#3A8A20">
+      <button type="button" class="btn cq-debt-primary" onclick="openGastoDeuda('usd')"><span class="cq-debt-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></span><span>Cargar gasto</span></button>
+      <div class="cq-debt-secondary" id="cq-debt-secondary-usd" hidden>
+        <button type="button" class="btn cq-debt-partial" onclick="openPagoParcial('usd')"><span class="cq-debt-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 8h18m-4-4 4 4-4 4M21 16H3m4-4-4 4 4 4"/></svg></span><span>Pago parcial</span></button>
+        <button type="button" class="btn cq-debt-settle" onclick="openLiquidar('usd')"><span class="cq-debt-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12 4 4L19 6"/></svg></span><span>Liquidar deuda</span></button>
+      </div>
     </div>
     <div class="sec-ttl">Historial</div>
     <div id="lista-deuda-usd"></div>
@@ -3596,12 +3645,8 @@ function renderBalanza(moneda){
     +'<div class="balanza-msg">'+msg+'</div>'
     +'<div class="balanza-sub">'+sub+'</div>';
 
-  if(Math.abs(d1)>=0.5){
-    html+='<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px">'
-      +'<button class="btn btn-s btn-sm" onclick="openPagoParcial(\''+moneda+'\')">+ Pago parcial</button>'
-      +'<button class="btn btn-s btn-sm" onclick="openLiquidar(\''+moneda+'\')">✓ Marcar como liquidado</button>'
-      +'</div>';
-  }
+  var accionesDeuda=document.getElementById('cq-debt-secondary-'+moneda);
+  if(accionesDeuda)accionesDeuda.hidden=Math.abs(d1)<0.5;
   el.innerHTML=html;
 }
 
