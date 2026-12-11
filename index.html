@@ -1904,7 +1904,7 @@ body{overflow-x:hidden!important}
 }
 </style>
 <style id="cq-account-bank-actions">
-/* Opción B: acciones bancarias solo en las cuatro cuentas comunes. */
+/* Minimalista premium: exclusivamente acciones de Fondo común y Santander. */
 .cq-account-actions{
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
@@ -1914,23 +1914,36 @@ body{overflow-x:hidden!important}
   grid-template-columns:repeat(3,minmax(0,1fr));
 }
 .cq-account-actions .cq-account-action{
-  width:100%;min-width:0;height:64px;padding:7px 3px;
+  --cq-action-color:#526B78;
+  --cq-action-tint:#E4EAEC;
+  width:100%;min-width:0;height:86px;padding:8px 3px 2px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:5px;border-radius:11px;font-size:12px;line-height:1.15;
+  gap:8px;border-radius:15px;font-size:13px;line-height:1.15;
   letter-spacing:0;font-weight:800;text-align:center;
+  background:#fff;color:var(--cq-action-color);
+  border:1px solid color-mix(in srgb,var(--cq-action-color) 30%,white);
+}
+.cq-account-actions .cq-account-action:hover{
+  background:#fff;color:var(--cq-action-color);
+  border-color:color-mix(in srgb,var(--cq-action-color) 50%,white);
 }
 .cq-account-actions .cq-account-action svg{
-  width:22px;height:22px;flex:0 0 22px;display:block;
-  fill:none;stroke:currentColor;stroke-width:1.8;
+  width:36px;height:36px;flex:0 0 36px;padding:8px;display:block;
+  background:var(--cq-action-tint);border-radius:12px;
+  fill:none;stroke:currentColor;stroke-width:2.1;
   stroke-linecap:round;stroke-linejoin:round;
 }
-.cq-account-actions .cq-account-action span{display:block;line-height:1.15}
-/* Colores por función: conservar el color de Gasto de cada cuenta. */
-.cq-account-actions .cq-account-action-ingreso{background:#3A8A50;color:#fff}
-.cq-account-actions .cq-account-action-ingreso:hover{background:#3A8A50;color:#fff}
-.cq-account-actions .cq-account-action-custodia{background:#526B78;color:#fff}
-.cq-account-actions .cq-account-action-custodia:hover{background:#526B78;color:#fff}
-.cq-account-actions .cq-account-action-custodia span{font-size:11px}
+.cq-account-actions .cq-account-action span{
+  display:flex;flex-direction:column;justify-content:center;align-items:center;
+  min-height:28px;line-height:1.15;
+}
+.cq-account-actions .cq-account-action-ingreso{
+  --cq-action-color:#557F18;--cq-action-tint:#EAF3D9;
+}
+.cq-account-actions .cq-account-action-custodia{
+  --cq-action-color:#526B78;--cq-action-tint:#E4EAEC;
+}
+.cq-account-actions .cq-account-action-custodia span{font-size:11.5px;display:block;padding-top:1px}
 .cq-account-actions .cq-account-action:active{transform:scale(.98)}
 .cq-account-actions .cq-account-action:focus-visible{outline:2px solid #1C3D35;outline-offset:2px}
 @media(max-width:350px){
@@ -2381,8 +2394,8 @@ body{overflow-x:hidden!important}
   <div id="view-fondo-pesos" style="display:none">
     <div class="kpi-row" id="kpi-fondo-pesos"></div>
     <div class="cq-account-actions">
-      <button type="button" class="btn cq-account-action" style="background:#C8882A;color:#fff" onclick="openGastoFondo('fondo-pesos')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="2.5" width="19" height="19" rx="5"/><path d="M8 16l8-8 M10 8h6v6"/></svg><span>Gasto</span></button>
-      <button type="button" class="btn btn-s cq-account-action cq-account-action-ingreso" onclick="openIngreso('fondo-pesos')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="2.5" width="19" height="19" rx="5"/><path d="M16 8l-8 8 M8 10v6h6"/></svg><span>Ingreso</span></button>
+      <button type="button" class="btn cq-account-action" style="--cq-action-color:#C8882A;--cq-action-tint:#F5E6C8" onclick="openGastoFondo('fondo-pesos')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 16l8-8 M10 8h6v6"/></svg><span>Gasto</span></button>
+      <button type="button" class="btn btn-s cq-account-action cq-account-action-ingreso" onclick="openIngreso('fondo-pesos')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 8l-8 8 M8 10v6h6"/></svg><span>Ingreso</span></button>
     </div>
     <div class="sec-ttl">Movimientos</div>
     <div id="lista-fondo-pesos"></div>
@@ -2392,8 +2405,8 @@ body{overflow-x:hidden!important}
   <div id="view-fondo-usd" style="display:none">
     <div class="kpi-row" id="kpi-fondo-usd"></div>
     <div class="cq-account-actions cq-account-actions-usd">
-      <button type="button" class="btn cq-account-action" style="background:#7B3FA0;color:#fff" onclick="openGastoFondo('fondo-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="2.5" width="19" height="19" rx="5"/><path d="M8 16l8-8 M10 8h6v6"/></svg><span>Gasto</span></button>
-      <button type="button" class="btn btn-s cq-account-action cq-account-action-ingreso" onclick="openIngreso('fondo-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="2.5" width="19" height="19" rx="5"/><path d="M16 8l-8 8 M8 10v6h6"/></svg><span>Ingreso</span></button>
+      <button type="button" class="btn cq-account-action" style="--cq-action-color:#7B3FA0;--cq-action-tint:#F0E5F7" onclick="openGastoFondo('fondo-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 16l8-8 M10 8h6v6"/></svg><span>Gasto</span></button>
+      <button type="button" class="btn btn-s cq-account-action cq-account-action-ingreso" onclick="openIngreso('fondo-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 8l-8 8 M8 10v6h6"/></svg><span>Ingreso</span></button>
       <button type="button" class="btn btn-s cq-account-action cq-account-action-custodia" onclick="cqOpenRetiroSocios('fondo-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2l9 4v6c0 5-4 8-9 10-5-2-9-5-9-10V6l9-4z"/><path d="m8 12 3 3 5-6"/></svg><span>Fondos en<br>custodia</span></button>
     </div>
     <div class="sec-ttl">Movimientos</div>
@@ -2404,8 +2417,8 @@ body{overflow-x:hidden!important}
   <div id="view-santander" style="display:none">
     <div class="kpi-row" id="kpi-santander"></div>
     <div class="cq-account-actions">
-      <button type="button" class="btn cq-account-action" style="background:#C0392B;color:#fff" onclick="openGastoFondo('santander')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="2.5" width="19" height="19" rx="5"/><path d="M8 16l8-8 M10 8h6v6"/></svg><span>Gasto</span></button>
-      <button type="button" class="btn btn-s cq-account-action cq-account-action-ingreso" onclick="openIngreso('santander')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="2.5" width="19" height="19" rx="5"/><path d="M16 8l-8 8 M8 10v6h6"/></svg><span>Ingreso</span></button>
+      <button type="button" class="btn cq-account-action" style="--cq-action-color:#C0392B;--cq-action-tint:#FDECEA" onclick="openGastoFondo('santander')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 16l8-8 M10 8h6v6"/></svg><span>Gasto</span></button>
+      <button type="button" class="btn btn-s cq-account-action cq-account-action-ingreso" onclick="openIngreso('santander')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 8l-8 8 M8 10v6h6"/></svg><span>Ingreso</span></button>
     </div>
     <div class="sec-ttl">Movimientos</div>
     <div id="lista-santander"></div>
@@ -2415,8 +2428,8 @@ body{overflow-x:hidden!important}
   <div id="view-santander-usd" style="display:none">
     <div class="kpi-row" id="kpi-santander-usd"></div>
     <div class="cq-account-actions cq-account-actions-usd">
-      <button type="button" class="btn cq-account-action" style="background:#107A68;color:#fff" onclick="openGastoFondo('santander-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="2.5" width="19" height="19" rx="5"/><path d="M8 16l8-8 M10 8h6v6"/></svg><span>Gasto</span></button>
-      <button type="button" class="btn btn-s cq-account-action cq-account-action-ingreso" onclick="openIngreso('santander-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="2.5" width="19" height="19" rx="5"/><path d="M16 8l-8 8 M8 10v6h6"/></svg><span>Ingreso</span></button>
+      <button type="button" class="btn cq-account-action" style="--cq-action-color:#107A68;--cq-action-tint:#E2F2EE" onclick="openGastoFondo('santander-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 16l8-8 M10 8h6v6"/></svg><span>Gasto</span></button>
+      <button type="button" class="btn btn-s cq-account-action cq-account-action-ingreso" onclick="openIngreso('santander-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 8l-8 8 M8 10v6h6"/></svg><span>Ingreso</span></button>
       <button type="button" class="btn btn-s cq-account-action cq-account-action-custodia" onclick="cqOpenRetiroSocios('santander-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2l9 4v6c0 5-4 8-9 10-5-2-9-5-9-10V6l9-4z"/><path d="m8 12 3 3 5-6"/></svg><span>Fondos en<br>custodia</span></button>
     </div>
     <div class="sec-ttl">Movimientos</div>
