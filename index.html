@@ -2476,7 +2476,7 @@ body{overflow-x:hidden!important}
   <div id="view-santander-usd" style="display:none">
     <div class="kpi-row" id="kpi-santander-usd"></div>
     <div class="cq-account-actions cq-account-actions-usd">
-      <button type="button" class="btn cq-account-action" style="--cq-action-color:#107A68;--cq-action-tint:#E2F2EE" onclick="openGastoFondo('santander-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 16l8-8 M10 8h6v6"/></svg><span>Gasto</span></button>
+      <button type="button" class="btn cq-account-action" style="--cq-action-color:#2B5EA7;--cq-action-tint:#EBF0FA" onclick="openGastoFondo('santander-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 16l8-8 M10 8h6v6"/></svg><span>Gasto</span></button>
       <button type="button" class="btn btn-s cq-account-action cq-account-action-ingreso" onclick="openIngreso('santander-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 8l-8 8 M8 10v6h6"/></svg><span>Ingreso</span></button>
       <button type="button" class="btn btn-s cq-account-action cq-account-action-custodia" onclick="cqOpenRetiroSocios('santander-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2l9 4v6c0 5-4 8-9 10-5-2-9-5-9-10V6l9-4z"/><path d="m8 12 3 3 5-6"/></svg><span>Fondos en<br>custodia</span></button>
     </div>
@@ -6297,6 +6297,8 @@ function cqExportarSantanderExcel(){
 }
 function renderFondo(tipo){
   var cfg=fondoConfig(tipo);
+  var gastoColor=tipo==='santander-usd'?'#2B5EA7':cfg.accent;
+  var gastoTint=tipo==='santander-usd'?'#EBF0FA':cfg.accentL;
   var movs=(DB[cfg.movs]||[]).slice().sort(function(a,b){return a.fecha.localeCompare(b.fecha)||a.id-b.id;});
   var saldo=fondoSaldo(tipo);
   var totalIngresos=(DB[cfg.saldoInit]||0)+movs.filter(function(m){return m.tipo==='ingreso';}).reduce(function(s,m){return s+m.monto;},0);
@@ -6324,7 +6326,7 @@ function renderFondo(tipo){
   var usdGastos=esPesos?filtradosGasto.reduce(function(s,m){return s+(m.tc?m.monto/m.tc:0);},0):0;
   var usdIngresos=esPesos?filtradosIngreso.reduce(function(s,m){return s+(m.tc?m.monto/m.tc:0);},0):0;
   var totalHtml='<div class="filtro-total">'
-    +'<div class="cq-filter-total-card"><div class="cq-filter-total-label"><span>Gastos</span><span class="cq-filter-count">'+filtradosGasto.length+'</span></div><span class="cq-filter-total-value" style="color:'+cfg.accent+'">'+cfg.fmt(totalGastos)+'</span>'+(esPesos?'<span class="cq-filter-total-usd">≈ '+fmtU(usdGastos)+'</span>':'')+'</div>'
+    +'<div class="cq-filter-total-card"><div class="cq-filter-total-label"><span>Gastos</span><span class="cq-filter-count">'+filtradosGasto.length+'</span></div><span class="cq-filter-total-value" style="color:'+gastoColor+'">'+cfg.fmt(totalGastos)+'</span>'+(esPesos?'<span class="cq-filter-total-usd">≈ '+fmtU(usdGastos)+'</span>':'')+'</div>'
     +'<div class="cq-filter-total-card"><div class="cq-filter-total-label"><span>Ingresos</span><span class="cq-filter-count">'+filtradosIngreso.length+'</span></div><span class="cq-filter-total-value" style="color:#0A6E3A">'+cfg.fmt(totalIngresosFiltrados)+'</span>'+(esPesos?'<span class="cq-filter-total-usd">≈ '+fmtU(usdIngresos)+'</span>':'')+'</div>'
     +'</div>';
   if(!filtrada.length){
@@ -6339,9 +6341,9 @@ function renderFondo(tipo){
     return '<div class="gasto-row'+(anotado?' anotado':'')+(esNuevo?' nuevo':'')+'">'
       +'<div class="gasto-fecha">'+fmtFecha(m.fecha)+'</div>'
       +'<div class="gasto-main"><div class="gasto-desc">'+(isIng?(m.desc||'Ingreso'):((tipo==='fondo-pesos'||tipo==='santander')?cqCajaTituloMovimiento(m,'Gasto'):(m.desc||'Gasto')))+badgeNuevo(m)+'</div>'
-      +'<div class="gasto-meta"><span class="gasto-tag" style="background:'+(isIng?'#EBF7F0':cfg.accentL)+';color:'+(isIng?'#0A6E3A':cfg.accent)+'">'+(m.retiroSocios?'CUSTODIA':(isIng?'INGRESO':'GASTO'))+'</span>'+(m.retiroSocios?' · '+m.retiroSocio:(m.tc?' TC '+m.tc:''))+'</div>'
+      +'<div class="gasto-meta"><span class="gasto-tag" style="background:'+(isIng?'#EBF7F0':gastoTint)+';color:'+(isIng?'#0A6E3A':gastoColor)+'">'+(m.retiroSocios?'CUSTODIA':(isIng?'INGRESO':'GASTO'))+'</span>'+(m.retiroSocios?' · '+m.retiroSocio:(m.tc?' TC '+m.tc:''))+'</div>'
       +(isIng?cqIngresoDetalleIntegracion(m):((tipo==='fondo-pesos'||tipo==='santander')?cqCajaDetalleImputacion(m):''))+'</div>'
-      +'<div class="gasto-val" style="color:'+(isIng?'#0A6E3A':cfg.accent)+'">'+(isIng?'+':'-')+cfg.fmt(m.monto)+'</div>'
+      +'<div class="gasto-val" style="color:'+(isIng?'#0A6E3A':gastoColor)+'">'+(isIng?'+':'-')+cfg.fmt(m.monto)+'</div>'
       +'<div class="gasto-actions">'
       +(isIng?cqIngresoSyncHTML(m):((tipo==='fondo-pesos'||tipo==='santander')?cqDualSyncHTML(m,tipo):''))
       +'<button class="icon-btn" onclick="cqOpenEditFondoMovSmart(\''+tipo+'\','+m.id+')" title="Ver / editar movimiento">✎</button><button class="icon-btn del" onclick="borrarFondoMov(\''+tipo+'\','+m.id+')">✕</button></div>'
