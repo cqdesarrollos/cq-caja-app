@@ -1904,7 +1904,7 @@ body{overflow-x:hidden!important}
 }
 </style>
 <style id="cq-account-bank-actions">
-/* Minimalista premium: exclusivamente acciones de Fondo común y Santander. */
+/* Opción C — Soft UI, exclusivamente acciones de Fondo común y Santander. */
 .cq-account-actions{
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
@@ -1915,33 +1915,32 @@ body{overflow-x:hidden!important}
 }
 .cq-account-actions .cq-account-action{
   --cq-action-color:#526B78;
-  --cq-action-tint:#E4EAEC;
-  width:100%;min-width:0;height:86px;padding:8px 3px 2px;
+  --cq-action-tint:#DFE8EC;
+  width:100%;min-width:0;height:80px;padding:6px 3px 4px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:8px;border-radius:15px;font-size:13px;line-height:1.15;
+  gap:5px;border-radius:18px;font-size:13px;line-height:1.15;
   letter-spacing:0;font-weight:800;text-align:center;
-  background:#fff;color:var(--cq-action-color);
-  border:1px solid color-mix(in srgb,var(--cq-action-color) 30%,white);
+  background:var(--cq-action-tint);color:var(--cq-action-color);
+  border:none;
 }
 .cq-account-actions .cq-account-action:hover{
-  background:#fff;color:var(--cq-action-color);
-  border-color:color-mix(in srgb,var(--cq-action-color) 50%,white);
+  background:var(--cq-action-tint);color:var(--cq-action-color);
 }
 .cq-account-actions .cq-account-action svg{
-  width:36px;height:36px;flex:0 0 36px;padding:8px;display:block;
-  background:var(--cq-action-tint);border-radius:12px;
-  fill:none;stroke:currentColor;stroke-width:2.1;
+  width:34px;height:34px;flex:0 0 34px;padding:7px;display:block;
+  background:var(--cq-action-color);border-radius:50%;
+  fill:none;stroke:#fff;stroke-width:2.1;
   stroke-linecap:round;stroke-linejoin:round;
 }
 .cq-account-actions .cq-account-action span{
   display:flex;flex-direction:column;justify-content:center;align-items:center;
-  min-height:28px;line-height:1.15;
+  min-height:27px;line-height:1.15;
 }
 .cq-account-actions .cq-account-action-ingreso{
   --cq-action-color:#557F18;--cq-action-tint:#EAF3D9;
 }
 .cq-account-actions .cq-account-action-custodia{
-  --cq-action-color:#526B78;--cq-action-tint:#E4EAEC;
+  --cq-action-color:#526B78;--cq-action-tint:#DFE8EC;
 }
 .cq-account-actions .cq-account-action-custodia span{font-size:11.5px;display:block;padding-top:1px}
 .cq-account-actions .cq-account-action:active{transform:scale(.98)}
@@ -2405,7 +2404,7 @@ body{overflow-x:hidden!important}
   <div id="view-fondo-usd" style="display:none">
     <div class="kpi-row" id="kpi-fondo-usd"></div>
     <div class="cq-account-actions cq-account-actions-usd">
-      <button type="button" class="btn cq-account-action" style="--cq-action-color:#7B3FA0;--cq-action-tint:#F0E5F7" onclick="openGastoFondo('fondo-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 16l8-8 M10 8h6v6"/></svg><span>Gasto</span></button>
+      <button type="button" class="btn cq-account-action" style="--cq-action-color:#7B3FA0;--cq-action-tint:#EADCF3" onclick="openGastoFondo('fondo-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 16l8-8 M10 8h6v6"/></svg><span>Gasto</span></button>
       <button type="button" class="btn btn-s cq-account-action cq-account-action-ingreso" onclick="openIngreso('fondo-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 8l-8 8 M8 10v6h6"/></svg><span>Ingreso</span></button>
       <button type="button" class="btn btn-s cq-account-action cq-account-action-custodia" onclick="cqOpenRetiroSocios('fondo-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2l9 4v6c0 5-4 8-9 10-5-2-9-5-9-10V6l9-4z"/><path d="m8 12 3 3 5-6"/></svg><span>Fondos en<br>custodia</span></button>
     </div>
