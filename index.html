@@ -2175,7 +2175,7 @@ body{overflow-x:hidden!important}
   <div class="modal">
     <div class="modal-hd"><span class="modal-ttl" id="gf-ttl">Nuevo gasto</span><button class="modal-x" onclick="closeModal('modal-gasto-fondo')">×</button></div>
     <div class="mbody">
-      <div id="gf-usd-purpose-wrap" style="display:none"><div class="fld"><label>¿Qué tipo de salida es?</label><div class="usd-purpose"><button type="button" id="gf-purpose-cambio" onclick="cqSetUsdPurpose('gf','cambio')">💱 Cambio de moneda</button><button type="button" id="gf-purpose-pago" onclick="cqSetUsdPurpose('gf','pago')">💳 Pago</button></div></div></div>
+      <div id="gf-usd-purpose-wrap" style="display:none"><div class="fld"><label>¿Qué tipo de salida es?</label><div class="usd-purpose usd-purpose-3"><button type="button" id="gf-purpose-cambio" onclick="cqSetUsdPurpose('gf','cambio')">💱 Cambio de moneda</button><button type="button" id="gf-purpose-pago" onclick="cqSetUsdPurpose('gf','pago')">💳 Pago</button><button type="button" id="gf-purpose-imputacion" onclick="cqSetUsdPurpose('gf','imputacion')">🏗️ Pago con imputación a Gastos</button></div></div></div>
       <div class="fld"><label id="gf-monto-label">Monto</label><input type="number" id="gf-monto" min="0" step="0.01" placeholder="0" oninput="cqUsdMontoChanged('gf');cqImpRenderReparto('gf')"></div>
       <!-- Para gastos de Fondo común $ y Santander $, la descripción se toma de Comentario/Subrubro. -->
       <input type="hidden" id="gf-desc">
@@ -2183,10 +2183,10 @@ body{overflow-x:hidden!important}
         <label>Concepto</label>
         <input type="text" id="gf-pago-concepto" placeholder="Ej. Pago proveedor, compra, servicio...">
       </div>
-      <div class="fx-box" id="gf-fx-box"><div class="fld"><label>Tipo de cambio</label><input type="number" id="gf-fx-tc" min="1" step="1" oninput="cqFxRecalc('gf')"></div><div class="fld"><label>Total convertido a pesos</label><div class="fx-total" id="gf-fx-total">$ 0</div></div><div class="row2"><div class="fld"><label>A Fondo común $</label><input type="number" id="gf-fx-fondo" min="0" step="0.01" value="0" oninput="cqFxSplit('gf','fondo')"></div><div class="fld"><label>A Banco $</label><input type="number" id="gf-fx-banco" min="0" step="0.01" value="0" oninput="cqFxSplit('gf','banco')"></div></div><div class="fld"><label>Observación <span style="font-weight:600;text-transform:none;letter-spacing:0;color:#94a3b8">(opcional)</span></label><input type="text" id="gf-fx-obs" placeholder="Ej. pago proveedor, transferencia, cambio, etc."></div><div class="fx-note">La suma debe coincidir con el total convertido. Tanto en Cambio de moneda como en Pago, al guardar se generan automáticamente los movimientos en pesos.</div></div>
+      <div class="fx-box" id="gf-fx-box"><div class="fld"><label>Tipo de cambio</label><input type="number" id="gf-fx-tc" min="1" step="1" oninput="cqFxRecalc('gf');if(cqUsdImputacion('gf')){cqImpRenderReparto('gf');if(window.cqCajaPanolPreview)cqCajaPanolPreview('gf');}"></div><div class="fld"><label>Total convertido a pesos</label><div class="fx-total" id="gf-fx-total">$ 0</div></div><div id="gf-fx-distribucion"><div class="row2"><div class="fld"><label>A Fondo común $</label><input type="number" id="gf-fx-fondo" min="0" step="0.01" value="0" oninput="cqFxSplit('gf','fondo')"></div><div class="fld"><label>A Banco $</label><input type="number" id="gf-fx-banco" min="0" step="0.01" value="0" oninput="cqFxSplit('gf','banco')"></div></div><div class="fld"><label>Observación <span style="font-weight:600;text-transform:none;letter-spacing:0;color:#94a3b8">(opcional)</span></label><input type="text" id="gf-fx-obs" placeholder="Ej. pago proveedor, transferencia, cambio, etc."></div><div class="fx-note">La suma debe coincidir con el total convertido. Tanto en Cambio de moneda como en Pago, al guardar se generan automáticamente los movimientos en pesos.</div></div><div class="fx-note" id="gf-fx-imputacion-note" style="display:none">El equivalente en pesos se imputa a Gastos. Solo se debitan dólares de esta cuenta.</div></div>
       <div class="fld"><label>Fecha</label><input type="date" id="gf-fecha"></div>
       <div class="imputacion-box" id="gf-imputacion-box">
-        <div class="imputacion-title"><span>🏗️ Imputación a Gastos</span><small>Solo salidas en pesos</small></div><div class="cq-add-gastos-row">
+        <div class="imputacion-title"><span>🏗️ Imputación a Gastos</span><small id="gf-imputacion-moneda">Solo salidas en pesos</small></div><div class="cq-add-gastos-row">
           <div class="cq-add-gastos-copy">
             <b>Agregar a Gastos</b>
             <small>Imputar esta salida a la planilla de Gastos</small>
@@ -3474,6 +3474,12 @@ function reporteMovimientos(){
     var imps=Array.isArray(m.imputaciones)&&m.imputaciones.length?m.imputaciones:[null];
     imps.forEach(function(imp){
       var monto=imp&&Number(imp.monto)>0?Number(imp.monto):Number(m.monto)||0;
+      // Reporte de Caja conserva la moneda real de la cuenta. Las imputaciones
+      // de un pago USD están en ARS: distribuir los USD proporcionalmente.
+      if(moneda==='usd'&&m.usdPurpose==='imputacion'&&imp){
+        var totalARS=Number(m.totalPesos)||Math.round((Number(m.monto)||0)*(Number(m.tc)||0)*100)/100;
+        monto=totalARS>0?(Number(m.monto)||0)*(Number(imp.monto)||0)/totalARS:0;
+      }
       var obra='';
       if(imp){
         obra=imp.obra||imp.obraLabel||imp.obraId||'';
@@ -3690,6 +3696,7 @@ function cqCajaDetalleImputacion(mov){
   var obras=Array.isArray(mov.imputaciones)?mov.imputaciones.map(function(x){return x.obra||x.obraId;}).filter(Boolean):[];
   var comentario=String(mov.imputacionComentario||'').trim();
   var partes=[];
+  if(mov.usdPurpose==='imputacion')partes.push('Pago con imputación · '+fmtP(Number(mov.totalPesos)||0));
   if(obras.length)partes.push('🏗️ '+obras.join(' · '));
   if(comentario)partes.push('💬 '+comentario);
   return partes.length?'<div class="gasto-imputacion-meta">'+partes.join('<br>')+'</div>':'';
@@ -3700,9 +3707,9 @@ function cqMovimientosCajaPesos(){
   var out=[];
   try{
     deudaList('pesos').forEach(function(m){if(m&&m.tipo==='gasto')out.push(m);});
-    ['fondo-pesos','santander'].forEach(function(tipo){
+    ['fondo-pesos','santander','fondo-usd','santander-usd'].forEach(function(tipo){
       var cfg=fondoConfig(tipo);
-      (DB[cfg.movs]||[]).forEach(function(m){if(m&&m.tipo==='gasto')out.push(m);});
+      (DB[cfg.movs]||[]).forEach(function(m){if(m&&m.tipo==='gasto'&&(!tipo.endsWith('-usd')||m.usdPurpose==='imputacion'))out.push(m);});
     });
   }catch(e){}
   return out;
@@ -4876,6 +4883,7 @@ function cqTodosMovimientosPesosMateriales(){
   (DB.deudaPesos||[]).forEach(function(m){if(m&&m.tipo==='gasto'&&m.imputacionRubro==='mat')arr.push(m);});
   (DB.fondoPesosMovs||[]).forEach(function(m){if(m&&m.tipo==='gasto'&&m.imputacionRubro==='mat')arr.push(m);});
   (DB.santanderMovs||[]).forEach(function(m){if(m&&m.tipo==='gasto'&&m.imputacionRubro==='mat')arr.push(m);});
+  (DB.fondoUsdMovs||[]).concat(DB.santanderUsdMovs||[]).forEach(function(m){if(m&&m.tipo==='gasto'&&m.usdPurpose==='imputacion'&&m.imputacionRubro==='mat')arr.push(m);});
   return arr;
 }
 async function cqVerificarSincronizacionesMateriales(){
@@ -4915,9 +4923,9 @@ setTimeout(cqVerificarSincronizacionesMateriales,1900);
 
 function cqImpEsPesos(prefix){
   if(prefix==='gd')return gdMoneda==='pesos';
-  return gfTipo==='fondo-pesos'||gfTipo==='santander';
+  return gfTipo==='fondo-pesos'||gfTipo==='santander'||cqUsdImputacion(prefix);
 }
-function cqImpMonto(prefix){return parseFloat(document.getElementById(prefix+'-monto').value)||0;}
+function cqImpMonto(prefix){return cqUsdImputacion(prefix)?cqFxTotal(prefix):(parseFloat(document.getElementById(prefix+'-monto').value)||0);}
 function cqImpAgregarActivo(prefix){
   var el=document.getElementById(prefix+'-agregar-gastos');
   return !el || !!el.checked;
@@ -5108,7 +5116,7 @@ function cqImpRenderReparto(prefix,existing){
   wrap.innerHTML='<div class="imputacion-resumen">Elegiste '+ids.length+' obras. Indicá cuánto corresponde a cada una.</div>'+
     ids.map(function(id){
       var o=obras.find(function(x){return x.id===id;})||{label:id};
-      var val=map[id]!=null?map[id]:equal;
+      var val=map[id]!=null?map[id]:(cqUsdImputacion(prefix)?(Math.floor(Math.round(monto*100)/ids.length)+(ids.indexOf(id)<Math.round(monto*100)%ids.length?1:0))/100:equal);
       return '<div class="reparto-row"><span>'+o.label+'</span><input type="number" min="0" step="0.01" data-obra="'+id+'" value="'+(Math.round(val*100)/100)+'" oninput="cqImpActualizarTotal(\''+prefix+'\')"></div>';
     }).join('');
   cqImpActualizarTotal(prefix);
@@ -5459,19 +5467,28 @@ function cqBorrarIngresoAporteFondoUsd(sourceId){
 
 var cqUsdPurpose={gd:'pago',gf:'pago'};
 function cqIsUsdPrefix(prefix){return prefix==='gd'?gdMoneda==='usd':(gfTipo==='fondo-usd'||gfTipo==='santander-usd');}
-function cqSetUsdPurpose(prefix,purpose){
+function cqUsdImputacion(prefix){return prefix==='gf'&&cqIsUsdPrefix(prefix)&&cqUsdPurpose.gf==='imputacion';}
+function cqSetUsdPurpose(prefix,purpose,data){
+  var anterior=cqUsdPurpose[prefix];
   cqUsdPurpose[prefix]=purpose;
-  ['cambio','pago','aporte'].forEach(function(x){
+  ['cambio','pago','aporte','imputacion'].forEach(function(x){
     var b=document.getElementById(prefix+'-purpose-'+x);
     if(b)b.classList.toggle('active',x===purpose);
   });
 
   var isUsd=cqIsUsdPrefix(prefix);
   var fx=document.getElementById(prefix+'-fx-box');
-  if(fx)fx.classList.toggle('show',isUsd && purpose==='cambio');
+  var imputar=cqUsdImputacion(prefix);
+  if(fx)fx.classList.toggle('show',isUsd && (purpose==='cambio'||imputar));
 
   var imp=document.getElementById(prefix+'-imputacion-box');
-  if(imp)imp.style.display=(isUsd?'none':'');
+  if(imp){imp.style.display=(isUsd&&!imputar?'none':'');if(prefix==='gf')imp.classList.toggle('show',!isUsd||imputar);}
+  if(prefix==='gf'){
+    document.getElementById('gf-fx-distribucion').style.display=imputar?'none':'';
+    document.getElementById('gf-fx-imputacion-note').style.display=imputar?'':'none';
+    document.getElementById('gf-imputacion-moneda').textContent=imputar?'Equivalente en pesos':'Solo salidas en pesos';
+    if(imputar&&anterior!=='imputacion')cqImpInit('gf',data||null);
+  }
 
   // Fondo/Santander USD: Pago directo = solo importe + concepto.
   if(prefix==='gf'){
@@ -5485,7 +5502,7 @@ function cqSetUsdPurpose(prefix,purpose){
     }
   }
 
-  if(isUsd && purpose==='cambio')cqFxRecalc(prefix);
+  if(isUsd && (purpose==='cambio'||imputar))cqFxRecalc(prefix);
   if(document.getElementById(prefix+'-comision-impacto'))cqComisionCajaChanged(prefix);
 }
 function cqPrepareUsdPurpose(prefix,isUsd){
@@ -6369,12 +6386,12 @@ function renderFondo(tipo){
     var esNuevo=esNuevoDeOtro(m); if(esNuevo)tieneNuevos=true;
     return '<div class="gasto-row'+(tipo==='santander-usd'?(isIng?' cq-su-ingreso':' cq-su-gasto'):'')+(anotado?' anotado':'')+(esNuevo?' nuevo':'')+'">'
       +'<div class="gasto-fecha">'+fmtFecha(m.fecha)+'</div>'
-      +'<div class="gasto-main"><div class="gasto-desc">'+(isIng?(m.desc||'Ingreso'):((tipo==='fondo-pesos'||tipo==='santander')?cqCajaTituloMovimiento(m,'Gasto'):(m.desc||'Gasto')))+badgeNuevo(m)+'</div>'
+      +'<div class="gasto-main"><div class="gasto-desc">'+(isIng?(m.desc||'Ingreso'):((tipo==='fondo-pesos'||tipo==='santander'||m.usdPurpose==='imputacion')?cqCajaTituloMovimiento(m,'Gasto'):(m.desc||'Gasto')))+badgeNuevo(m)+'</div>'
       +'<div class="gasto-meta"><span class="gasto-tag" style="background:'+(isIng?'#EBF7F0':gastoTint)+';color:'+(isIng?'#0A6E3A':gastoColor)+'">'+(m.retiroSocios?'CUSTODIA':(isIng?'INGRESO':'GASTO'))+'</span>'+(m.retiroSocios?' · '+m.retiroSocio:(m.tc?' TC '+m.tc:''))+'</div>'
-      +(isIng?cqIngresoDetalleIntegracion(m):((tipo==='fondo-pesos'||tipo==='santander')?cqCajaDetalleImputacion(m):''))+'</div>'
+      +(isIng?cqIngresoDetalleIntegracion(m):((tipo==='fondo-pesos'||tipo==='santander'||m.usdPurpose==='imputacion')?cqCajaDetalleImputacion(m):''))+'</div>'
       +'<div class="gasto-val" style="color:'+(isIng?'#0A6E3A':gastoColor)+'">'+(isIng?'+':'-')+cfg.fmt(m.monto)+'</div>'
       +'<div class="gasto-actions">'
-      +(isIng?cqIngresoSyncHTML(m):((tipo==='fondo-pesos'||tipo==='santander')?cqDualSyncHTML(m,tipo):''))
+      +(isIng?cqIngresoSyncHTML(m):((tipo==='fondo-pesos'||tipo==='santander'||m.usdPurpose==='imputacion')?cqDualSyncHTML(m,tipo):''))
       +'<button class="icon-btn" onclick="cqOpenEditFondoMovSmart(\''+tipo+'\','+m.id+')" title="Ver / editar movimiento">✎</button><button class="icon-btn del" onclick="borrarFondoMov(\''+tipo+'\','+m.id+')">✕</button></div>'
       +'</div>';
   }).join('');
@@ -6392,13 +6409,13 @@ function openGastoFondo(tipo){
   if(document.getElementById('gf-desc')) document.getElementById('gf-desc').value='';
   document.getElementById('gf-fecha').value=todayISO();
   fillDatalists();
+  cqPrepareUsdPurpose('gf',tipo==='fondo-usd'||tipo==='santander-usd');
   cqImpInit('gf',null);
   var gfPagoConceptNew=document.getElementById('gf-pago-concepto');
   if(gfPagoConceptNew)gfPagoConceptNew.value='';
   var ccCheckNew=document.getElementById('gf-ingreso-caja-chica');
   if(ccCheckNew)ccCheckNew.checked=false;
   cqImpToggleAgregar('gf');
-  cqPrepareUsdPurpose('gf',tipo==='fondo-usd'||tipo==='santander-usd');
   cqComisionCajaInit('gf',null);
   openModal('modal-gasto-fondo');
 }
@@ -6419,12 +6436,15 @@ function openEditFondoMov(tipo,id){
   if(document.getElementById('gf-desc')) document.getElementById('gf-desc').value=m.desc||'';
   document.getElementById('gf-fecha').value=m.fecha;
   fillDatalists();
+  cqPrepareUsdPurpose('gf',cqIsUsdPrefix('gf'));
   cqImpInit('gf',m);
   var gfPagoConceptEdit=document.getElementById('gf-pago-concepto');
   if(gfPagoConceptEdit)gfPagoConceptEdit.value=m.desc||'';
   if(gfTipo==='fondo-usd'||gfTipo==='santander-usd'){
-    cqPrepareUsdPurpose('gf',true);
-    if(m.cambioMoneda||m.usdPurpose==='cambio'){
+    if(m.usdPurpose==='imputacion'){
+      document.getElementById('gf-fx-tc').value=Number(m.tc)||getLastTC()||'';
+      cqSetUsdPurpose('gf','imputacion',m);
+    }else if(m.cambioMoneda||m.usdPurpose==='cambio'){
       cqUsdPurpose.gf='cambio';
       cqSetUsdPurpose('gf','cambio');
       cqFxCargarEdicion('gf',m);
@@ -6449,16 +6469,19 @@ async function guardarGastoFondo(){
   if(!fecha){alert('Seleccioná una fecha');return;}
   var esUsd=(gfTipo==='fondo-usd'||gfTipo==='santander-usd');
   var esCambio=esUsd&&cqUsdPurpose.gf==='cambio';
+  var esImputacion=cqUsdImputacion('gf');
   var esPagoUsd=esUsd&&cqUsdPurpose.gf==='pago';
   var conceptoPagoUsd=esPagoUsd?String((document.getElementById('gf-pago-concepto')||{}).value||'').trim():'';
   if(esPagoUsd&&!conceptoPagoUsd){alert('Ingresá el concepto del pago.');return;}
   var fx=esCambio?cqFxRead('gf'):null;if(fx&&fx.error){alert(fx.error);return;}
   var comisionCaja=cqComisionCajaRead('gf');if(comisionCaja.error){alert(comisionCaja.error);return;}
-  var imp=esUsd?{}:cqImpRead('gf'); if(imp.error){alert(imp.error);return;}
+  var tcImputacion=esImputacion?Number(document.getElementById('gf-fx-tc').value):0;
+  if(esImputacion&&(!(tcImputacion>0)||!Number.isFinite(tcImputacion)||!(cqFxTotal('gf')>0)||!Number.isFinite(cqFxTotal('gf')))){alert('Ingresá un tipo de cambio y monto válidos.');return;}
+  var imp=esUsd&&!esImputacion?{}:cqImpRead('gf'); if(imp.error){alert(imp.error);return;}
   // No se pide Concepto/Descripción por duplicado en las salidas en pesos.
   // El comentario existente es la descripción principal; si está vacío, usamos
   // el subrubro elegido para mantener un movimiento identificable en Caja.
-  if(gfTipo==='fondo-pesos'||gfTipo==='santander'){
+  if(gfTipo==='fondo-pesos'||gfTipo==='santander'||esImputacion){
     var notaGasto=String(imp.imputacionComentario||'').trim();
     var nombreSubrubro=String(imp.imputacionSubrubroLabel||'').trim();
     var descripcionAnterior='';
@@ -6470,7 +6493,7 @@ async function guardarGastoFondo(){
   }
   var ingresoCajaChicaSolicitado=(!esUsd && gfTipo==='fondo-pesos')?cqCajaChicaDebeIngresar():false;
   var cfg=fondoConfig(gfTipo);
-  var tc=esCambio?fx.tc:getLastTC();
+  var tc=esCambio?fx.tc:(esImputacion?tcImputacion:getLastTC());
   if(esCambio&&tc>0)cqActualizarUltimoTCDesdeCarga(tc);
   if(!DB[cfg.movs])DB[cfg.movs]=[];
   var movSync=null,oldSync=null;
@@ -6481,7 +6504,16 @@ async function guardarGastoFondo(){
       var descGuardar=esPagoUsd?conceptoPagoUsd:desc;
       DB[cfg.movs][idx]=Object.assign({},DB[cfg.movs][idx],{monto:monto,desc:descGuardar,fecha:fecha,updatedPor:CURRENT_USER,updatedAt:new Date().toISOString()},imp,comisionCaja,(tc?{tc:tc}:{}));
       movSync=DB[cfg.movs][idx];
-      if(esCambio){
+      if(oldSync.usdPurpose==='imputacion'&&!esImputacion){
+        Object.assign(movSync,{imputaciones:[],imputacionPendienteGastos:false,imputacionRubro:'',imputacionRubroLabel:'',imputacionSubrubro:'',imputacionSubrubroLabel:'',imputacionComentario:'',gastosSyncEstado:'no',gastosSyncError:'',materialesAgregar:false,materialesCantidades:[],materialesProducto:null,materialesSyncEstado:'no',panolAgregar:false,panolSinPrecio:false,panolCantidad:0,panolProducto:null,panolSyncEstado:'no'});
+      }
+      if(esImputacion){
+        cqBorrarIngresosCambio(movSync.id);
+        movSync.usdPurpose='imputacion';
+        movSync.totalPesos=cqFxTotal('gf');
+        delete movSync.cambioMoneda;delete movSync.pagoUsdDirecto;delete movSync.pagoUsdConvertido;
+        delete movSync.fxFondo;delete movSync.fxBanco;delete movSync.observacion;
+      }else if(esCambio){
         movSync.desc='Cambio de moneda';
         movSync.cambioMoneda=true;
         movSync.usdPurpose='cambio';
@@ -6505,7 +6537,10 @@ async function guardarGastoFondo(){
   } else {
     var nuevo=Object.assign({id:cqNuevoMovimientoId(),tipo:'gasto',monto:monto,desc:desc,fecha:fecha,creadoPor:CURRENT_USER,creadoAt:new Date().toISOString()},imp,comisionCaja);
     if(tc) nuevo.tc=tc;
-    if(esCambio){
+    if(esImputacion){
+      nuevo.usdPurpose='imputacion';
+      nuevo.totalPesos=cqFxTotal('gf');
+    }else if(esCambio){
       nuevo.desc='Cambio de moneda';
       nuevo.cambioMoneda=true;
       nuevo.usdPurpose='cambio';
@@ -6545,7 +6580,16 @@ async function guardarGastoFondo(){
     movSync=movConfirmado;
   }
   var sincronizarComision=!!(movSync&&(movSync.comisionCajaResumen||(oldSync&&oldSync.comisionCajaResumen)));
-  if((tipoSync==='fondo-pesos'||tipoSync==='santander')&&movSync){
+  var imputacionAnterior=!!(oldSync&&oldSync.usdPurpose==='imputacion');
+  var imputacionActual=!!(movSync&&movSync.usdPurpose==='imputacion');
+  var integraNormal=tipoSync==='fondo-pesos'||tipoSync==='santander'||imputacionActual;
+  if(imputacionAnterior&&!imputacionActual&&movSync){
+    // Limpiar la imputación anterior antes de crear un posible vínculo de comisión USD.
+    try{await cqSyncMovimientoGastos(movSync,labelFondo(tipoSync),oldSync);}
+    catch(e){console.warn('Limpieza de imputación USD',e);toast('No se pudo actualizar la imputación anterior');return;}
+    cqLanzarSyncMaterialesCaja(movSync,oldSync);
+  }
+  if(integraNormal&&movSync){
     cqLanzarSyncMaterialesCaja(movSync,oldSync);
     if(!sincronizarComision)cqLanzarSyncMovimiento(movSync,labelFondo(tipoSync),oldSync);
   }
@@ -6555,7 +6599,7 @@ async function guardarGastoFondo(){
   if(sincronizarComision){
     try{
       await cqComisionCajaSync(movSync,oldSync,tipoSync);
-      if(tipoSync==='fondo-pesos'||tipoSync==='santander'){
+      if(integraNormal){
         await cqSyncMovimientoGastos(movSync,labelFondo(tipoSync),oldSync);
         movSync.comisionCajaSyncEstado=movSync.comisionCajaResumen?'ok':'no';
       }
@@ -6571,7 +6615,7 @@ async function guardarGastoFondo(){
 
 // Comisión pagada desde las salidas de Caja: una única imputación real a Gastos.
 function cqComisionCajaEsUsd(prefix){
-  return prefix==='gd'?gdMoneda==='usd':gfTipo==='fondo-usd'||gfTipo==='santander-usd';
+  return prefix==='gd'?gdMoneda==='usd':cqIsUsdPrefix(prefix)&&!cqUsdImputacion(prefix);
 }
 function cqComisionCajaLlenarObras(prefix,data){
   var sel=document.getElementById(prefix+'-comision-obra');if(!sel)return;
@@ -6708,7 +6752,7 @@ async function cqComisionCajaSync(mov,oldMov,tipo){
   var nuevo=!!(mov&&mov.comisionCajaResumen),anterior=!!(oldMov&&oldMov.comisionCajaResumen);
   if(!nuevo&&!anterior)return;
   try{
-    if(tipo==='pesos'||tipo==='fondo-pesos'||tipo==='santander'){
+    if(tipo==='pesos'||tipo==='fondo-pesos'||tipo==='santander'||(mov&&mov.usdPurpose==='imputacion')){
       // ARS: borrar vínculo antiguo "caja_comision_*" antes de que el envío
       // normal de Gastos guarde el ÚNICO registro con finTipo="comision".
       // El upsert por cajaMovimientoId limpia también otras copias del mismo movimiento.
@@ -7273,7 +7317,7 @@ async function borrarFondoMov(tipo,id){
     var okComision=await cqComisionCajaEliminar(mov,tipo);
     if(!okComision)return;
   }
-  if(mov.tipo!=='ingreso'&&(tipo==='fondo-pesos'||tipo==='santander')){
+  if(mov.tipo!=='ingreso'&&(tipo==='fondo-pesos'||tipo==='santander'||mov.usdPurpose==='imputacion')){
     var okG=await cqEliminarVinculosGastos(mov);
     if(!okG)return;
     var okM=await cqEliminarVinculosMateriales(mov);
@@ -8323,7 +8367,7 @@ function cqReporteEditar(boton){
 
   function cqCajaPanolPreview(prefix){
     var el=document.getElementById(prefix+'-panol-price-preview');if(!el)return;
-    var qty=panolQty(prefix),monto=Number((document.getElementById(prefix+'-monto')||{}).value)||0;
+    var qty=panolQty(prefix),monto=cqImpMonto(prefix);
     if(panolSinPrecio(prefix)){el.textContent='Precio en Pañol: $0 · el costo se registra ahora en Gastos.';return;}
     var pu=qty>0?monto/qty:0;
     el.textContent=qty>0&&monto>0?('Precio unitario en Pañol: '+fmtP(pu)+' · total '+fmtP(monto)):'Precio unitario: se calcula como monto ÷ cantidad.';
@@ -8506,7 +8550,7 @@ function cqReporteEditar(boton){
   async function upsertEntradaPanolCaja(mov){
     if(!mov||!mov.panolAgregar)throw new Error('Movimiento sin destino Pañol');
     var p=mov.panolProducto||{},qty=Number(mov.panolCantidad)||0;if(!(qty>0))throw new Error('Cantidad inválida para Pañol');if(!p.name)throw new Error('Material de Pañol no definido');
-    var sin=mov.panolSinPrecio===true,precio=sin?0:(Number(mov.monto)||0)/qty;if(!sin&&!(precio>0))throw new Error('No se pudo calcular el precio unitario para Pañol');
+    var sin=mov.panolSinPrecio===true,precio=sin?0:(Number(mov.usdPurpose==='imputacion'?mov.totalPesos:mov.monto)||0)/qty;if(!sin&&!(precio>0))throw new Error('No se pudo calcular el precio unitario para Pañol');
     var tc=precio>0?(Number(mov.tc)||Number(getLastTC())||0):null;if(!(tc>0))tc=null;
     var f=window._cqFirebase,ref=f.doc(f.db,'panol','stock_v1'),eid=panolEntradaId(mov.id),rubro=String(p.category||'VARIOS').trim()||'VARIOS',codigo=String(p.code||'').trim(),nombre=String(p.name||'').trim();
     await f.runTransaction(f.db,async function(tx){
