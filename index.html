@@ -1,3 +1,4 @@
+<!-- CQ 13/12/2026 · Arranque: Auth primero, carga de Caja única, tareas auxiliares en segundo plano y Excel bajo demanda. -->
 <!-- CQ 20/11/2026 · Caja→Materiales: prioridad ID exacto frente a huella histórica ambigua -->
 <!-- CQ 20/11/2026 · Restauración explícita por ID en Caja → Materiales. -->
 <!-- CQ Caja Gerencia · indicadores por destino: Caja Chica sin puntos falsos de Gastos / Materiales · 2026-11-20 -->
@@ -10,7 +11,12 @@
 <title>CQ Caja · CQ Desarrollos</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1C3D35">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#F5F3EF;font-family:'Space Grotesk',sans-serif;color:#1C2B22;min-height:100vh}
@@ -213,25 +219,251 @@ body{background:#F5F3EF;font-family:'Space Grotesk',sans-serif;color:#1C2B22;min
 
 </style>
 
-<script type="module">
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-  import { getFirestore, doc, setDoc, getDoc, getDocFromServer, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+<script type="module" id="cq-caja-gerencia-auth">
+import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import {
+  initializeAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
+  setPersistence, browserLocalPersistence, indexedDBLocalPersistence, browserSessionPersistence
+} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getFirestore, doc, getDoc, getDocFromServer, setDoc, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
-  const firebaseConfig = {
-    apiKey: "AIzaSyAf7vM8Og4jSe7QGHQUK-afvuXka9MCKU8",
-    authDomain: "cq-mano-de-obra.firebaseapp.com",
-    projectId: "cq-mano-de-obra",
-    storageBucket: "cq-mano-de-obra.firebasestorage.app",
-    messagingSenderId: "502127540211",
-    appId: "1:502127540211:web:8daefc75bdaafad412c486"
-  };
+const cfg={
+  apiKey:"AIzaSyAf7vM8Og4jSe7QGHQUK-afvuXka9MCKU8",
+  authDomain:"cq-mano-de-obra.firebaseapp.com",
+  projectId:"cq-mano-de-obra",
+  storageBucket:"cq-mano-de-obra.firebasestorage.app",
+  messagingSenderId:"502127540211",
+  appId:"1:502127540211:web:8daefc75bdaafad412c486"
+};
 
-  const app = initializeApp(firebaseConfig);
-  const db = getFirestore(app);
+const app=getApps().length?getApp():initializeApp(cfg);
+// Gerencia usa exclusivamente usuario/contraseña: no inicializar el iframe
+// de redirecciones OAuth que Firebase precarga en navegadores móviles.
+const auth=initializeAuth(app,{
+  persistence:[browserLocalPersistence,indexedDBLocalPersistence,browserSessionPersistence]
+});
+const db=getFirestore(app);
 
-  window._cqFirebase = { db, doc, setDoc, getDoc, getDocFromServer, onSnapshot, runTransaction };
-  window._cqFirebaseReady = true;
+const CACHE_KEY="cq_auth_profile_1h_caja_gerencia";
+const TTL=60*60*1000;
+
+const userMap={
+  "emilio@cqgerencia.com":"emilio",
+  "juan@cqgerencia.com":"juan",
+  "eugenia@cqoperaciones.com":"eugenia",
+  "hebe@cqoperaciones.com":"hebe",
+  "maximiliano@cqoperaciones.com":"maximiliano"
+};
+
+const guard=document.getElementById("cqGerenciaGuard");
+const checking=document.getElementById("cqAuthChecking");
+const login=document.getElementById("cqAuthLogin");
+const denied=document.getElementById("cqAuthDenied");
+const deniedMsg=document.getElementById("cqAuthDeniedMsg");
+const form=document.getElementById("cqAuthForm");
+const emailInput=document.getElementById("cqAuthEmail");
+const passInput=document.getElementById("cqAuthPassword");
+const msg=document.getElementById("cqAuthMsg");
+const changeUser=document.getElementById("cqAuthChangeUser");
+let verifySeq=0;
+
+function stopAccess(){
+  guard.classList.remove("cq-ok");
+  window._cqAuthProfile=null;
+  window._cqFirebaseReady=false;
+  window._cqFirebase=null;
+  cqCajaRemoteLoaded=false;
+  cqCajaStartupChecksDone=false;
+  if(firebaseUnsub){try{firebaseUnsub()}catch(e){}firebaseUnsub=null;}
+  clearTimeout(saveTimer);
+}
+function isCurrent(user,seq){
+  return verifySeq===seq && auth.currentUser && auth.currentUser.uid===user.uid;
+}
+
+function show(which){
+  checking.style.display=which==="checking"?"block":"none";
+  login.style.display=which==="login"?"block":"none";
+  denied.style.display=which==="denied"?"block":"none";
+  if(which==="checking")window.cqAuthStartChecking();
+  else window.cqAuthStopChecking();
+}
+function readCache(){
+  try{
+    const c=JSON.parse(localStorage.getItem(CACHE_KEY)||"null");
+    if(!c)return null;
+    const age=Date.now()-(Number(c.validadoEn)||0);
+    if(age<0||age>TTL)return null;
+    return c;
+  }catch(e){return null}
+}
+function saveCache(profile,email){
+  try{
+    localStorage.setItem(CACHE_KEY,JSON.stringify({
+      ...profile,email:String(email||profile.email||"").toLowerCase(),validadoEn:Date.now()
+    }));
+  }catch(e){}
+}
+function clearCache(){
+  try{localStorage.removeItem(CACHE_KEY)}catch(e){}
+}
+function expose(profile){
+  window._cqAuthProfile=profile;
+  window._cqUsuarioActual=profile.nombre||profile.id||"Gerencia";
+  var nombre=String(window._cqUsuarioActual||"").trim();
+  var socio=SOCIOS.find(function(x){return x.toLowerCase()===nombre.toLowerCase();});
+  if(socio){
+    CURRENT_USER=socio;
+    try{localStorage.setItem(USER_KEY,socio)}catch(e){}
+    SESSION_NEW_CUTOFF=localStorage.getItem('cq_caja_ultimo_visto_'+CURRENT_USER)||'1970-01-01T00:00:00.000Z';
+    actualizarBotonUsuario();
+  }
+  try{localStorage.setItem("cq_usuario_actual",window._cqUsuarioActual)}catch(e){}
+  window.cqAuthStopChecking();
+  guard.classList.add("cq-ok");
+  // La descarga de Caja empieza DESPUÉS de validar Auth y el permiso Gerencia.
+  // La referencia se crea una vez por acceso para descartar respuestas de sesiones anteriores.
+  window._cqFirebase={db,doc,setDoc,getDoc,getDocFromServer,onSnapshot,runTransaction};
+  window._cqFirebaseReady=true;
+  setSyncStatus('Sync: cargando...');
+  try{showTab(currentTab)}catch(e){console.warn("Caja: primera vista",e);}
   document.dispatchEvent(new Event("cq-firebase-ready"));
+}
+function deny(text){
+  clearCache();
+  deniedMsg.textContent=text||"Tu usuario no tiene permiso para ingresar a Caja Gerencia.";
+  stopAccess();
+  show("denied");
+}
+function authErrorText(e){
+  const c=String(e&&e.code||"");
+  if(c.includes("invalid-credential")||c.includes("wrong-password")||c.includes("user-not-found")) return "Email o contraseña incorrectos.";
+  if(c.includes("too-many-requests")) return "Demasiados intentos. Probá nuevamente más tarde.";
+  if(c.includes("network-request-failed")) return "No se pudo conectar con Firebase.";
+  if(c.includes("unauthorized-domain")) return "Este dominio todavía no está autorizado en Firebase Authentication.";
+  return "No se pudo iniciar sesión.";
+}
+
+async function verifyUser(user){
+  const seq=++verifySeq;
+  stopAccess();
+  if(!user){clearCache();show("login");return}
+
+  const email=String(user.email||"").toLowerCase();
+  const key=userMap[email];
+  if(!key){deny("Este usuario no está habilitado para CQ Desarrollos.");return}
+
+  // Conserva el acceso rápido existente solamente si Auth restauró la identidad
+  // y el permiso Gerencia se validó hace menos de una hora.
+  const cached=readCache();
+  if(cached && String(cached.email||"").toLowerCase()===email &&
+      Array.isArray(cached.modulos) && cached.modulos.includes("gerencia")){
+    expose(cached);
+    // Sólo una respuesta real del servidor puede renovar la vigencia del permiso.
+    // La revalidación no bloquea la apertura ni se aplica a otra sesión.
+    getDocFromServer(doc(db,"cq_operaciones_usuarios",key)).then(snap=>{
+      if(!isCurrent(user,seq))return;
+      if(!snap.exists()){deny("El usuario ya no tiene una configuración de acceso válida.");return}
+      const d=snap.data()||{};
+      const ms=Array.isArray(d.modulos)?d.modulos:[];
+      if(String(d.email||"").toLowerCase()!==email || !ms.includes("gerencia")){
+        deny("Tu usuario ya no tiene permiso de Gerencia.");
+        signOut(auth).catch(()=>{});
+        return;
+      }
+      saveCache(d,email);
+    }).catch(e=>{console.warn("Caja Gerencia: revalidación",e);});
+    return;
+  }
+
+  show("checking");
+  try{
+    const snap=await getDocFromServer(doc(db,"cq_operaciones_usuarios",key));
+    if(!isCurrent(user,seq))return;
+    if(!snap.exists()){deny("No se encontró la configuración de permisos del usuario.");return}
+    const d=snap.data()||{};
+    const mods=Array.isArray(d.modulos)?d.modulos:[];
+    if(String(d.email||"").toLowerCase()!==email){
+      deny("La identidad del usuario no coincide con su configuración.");
+      return;
+    }
+    if(!mods.includes("gerencia")){
+      deny("Este usuario no tiene permiso de Gerencia.");
+      return;
+    }
+    saveCache(d,email);
+    expose(d);
+  }catch(e){
+    if(!isCurrent(user,seq))return;
+    console.warn("Caja Gerencia auth:",e);
+    stopAccess();
+    show("checking");
+    window.cqAuthSlow("No se pudo verificar el acceso. Revisá la conexión y reintentá.");
+  }
+}
+
+// No esperar una modificación de la persistencia antes de escuchar la sesión
+// restaurada por Firebase. El login manual conserva la persistencia local.
+onAuthStateChanged(auth,verifyUser,function(e){
+  console.warn("Caja Gerencia auth:",e);
+  stopAccess();
+  show("checking");
+  window.cqAuthSlow("No se pudo conectar con Firebase. Reintentá.");
+});
+
+let cqLoginEnCurso=false;
+async function cqIntentarLogin(){
+  // IMPORTANTE: el login solo se ejecuta al enviar el formulario.
+  // No se dispara mientras el usuario escribe ni por autocompletado.
+  if(cqLoginEnCurso)return;
+  const email=String(emailInput.value||"").trim();
+  const password=String(passInput.value||"");
+  if(!email||!password)return;
+  cqLoginEnCurso=true;
+  msg.textContent="";
+  const btn=form.querySelector("button");
+  btn.disabled=true; btn.textContent="Ingresando…";
+  try{
+    clearCache();
+    try{await setPersistence(auth,browserLocalPersistence)}catch(e){}
+    await signInWithEmailAndPassword(auth,email,password);
+  }catch(e){
+    msg.textContent=authErrorText(e);
+  }finally{
+    btn.disabled=false; btn.textContent="Ingresar";
+    cqLoginEnCurso=false;
+  }
+}
+
+form.addEventListener("submit",async ev=>{
+  ev.preventDefault();
+  await cqIntentarLogin();
+});
+
+window.cqCerrarSesion=async function(){
+  ++verifySeq;
+  stopAccess();
+  show("checking");
+  clearCache();
+  try{localStorage.removeItem("cq_usuario_actual")}catch(e){}
+  try{await signOut(auth)}catch(e){}
+  passInput.value="";
+  emailInput.value="";
+  guard.classList.remove("cq-ok");
+  show("login");
+  setTimeout(()=>emailInput.focus(),50);
+};
+
+changeUser.addEventListener("click",async()=>{
+  ++verifySeq;
+  stopAccess();
+  show("checking");
+  clearCache();
+  try{await signOut(auth)}catch(e){}
+  passInput.value="";
+  show("login");
+  setTimeout(()=>emailInput.focus(),50);
+});
 </script>
 
 
@@ -1155,7 +1387,7 @@ body{overflow-x:hidden!important}
  .tabs{width:100%!important;max-width:none!important;box-sizing:border-box!important}
 }
 </style>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<!-- Excel se carga únicamente al exportar Santander. -->
 
 <style id="cq-fix-tipografia-detalle-ingreso-v1">
 /* Unifica el detalle de integraciones de ingresos con el resto de metadatos de Caja */
@@ -1903,6 +2135,123 @@ body{overflow-x:hidden!important}
   }
 }
 </style>
+<style id="cq-account-bank-actions">
+/* Opción C — Soft UI, exclusivamente acciones de Fondo común y Santander. */
+.cq-account-actions{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;margin:0 0 10px;
+}
+.cq-account-actions.cq-account-actions-usd{
+  grid-template-columns:repeat(3,minmax(0,1fr));
+}
+.cq-account-actions .cq-account-action{
+  --cq-action-color:#526B78;
+  --cq-action-tint:#DFE8EC;
+  width:100%;min-width:0;height:80px;padding:6px 3px 4px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:5px;border-radius:18px;font-size:13px;line-height:1.15;
+  letter-spacing:0;font-weight:800;text-align:center;
+  background:var(--cq-action-tint);color:var(--cq-action-color);
+  border:none;
+}
+.cq-account-actions .cq-account-action:hover{
+  background:var(--cq-action-tint);color:var(--cq-action-color);
+}
+.cq-account-actions .cq-account-action svg{
+  width:34px;height:34px;flex:0 0 34px;padding:7px;display:block;
+  background:var(--cq-action-color);border-radius:50%;
+  fill:none;stroke:#fff;stroke-width:2.1;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+.cq-account-actions .cq-account-action span{
+  display:flex;flex-direction:column;justify-content:center;align-items:center;
+  min-height:27px;line-height:1.15;
+}
+.cq-account-actions .cq-account-action-ingreso{
+  --cq-action-color:#557F18;--cq-action-tint:#EAF3D9;
+}
+.cq-account-actions .cq-account-action-custodia{
+  --cq-action-color:#526B78;--cq-action-tint:#DFE8EC;
+}
+.cq-account-actions .cq-account-action-custodia span{font-size:11.5px;display:block;padding-top:1px}
+.cq-account-actions .cq-account-action:active{transform:scale(.98)}
+.cq-account-actions .cq-account-action:focus-visible{outline:2px solid #1C3D35;outline-offset:2px}
+@media(max-width:350px){
+  .cq-account-actions.cq-account-actions-usd{gap:6px}
+  .cq-account-actions .cq-account-action-custodia span{font-size:10.5px}
+}
+</style>
+<style id="cq-debt-fintech-actions">
+/* Deuda de socios: acción principal y dos acciones secundarias. */
+.cq-debt-actions{display:grid;gap:6px;margin:0 0 10px}
+.cq-debt-actions .cq-debt-primary{
+  width:100%;min-height:42px;padding:5px 12px;border:0;border-radius:999px;
+  background:var(--cq-debt-accent);color:#fff;
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  font-size:12px;font-weight:800;letter-spacing:0;
+}
+.cq-debt-actions .cq-debt-icon{
+  flex:0 0 auto;width:20px;height:20px;display:flex;
+  align-items:center;justify-content:center;border-radius:50%;
+  background:var(--cq-debt-icon-color);color:#fff;
+}
+.cq-debt-actions .cq-debt-primary .cq-debt-icon{
+  width:26px;height:26px;background:rgba(255,255,255,.23);
+}
+.cq-debt-actions .cq-debt-icon svg{
+  width:13px;height:13px;display:block;fill:none;stroke:currentColor;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round;
+}
+.cq-debt-actions .cq-debt-primary .cq-debt-icon svg{width:16px;height:16px}
+.cq-debt-actions .cq-debt-secondary{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+}
+.cq-debt-actions .cq-debt-secondary[hidden]{display:none!important}
+.cq-debt-actions .cq-debt-secondary .btn{
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  min-width:0;min-height:35px;padding:4px 7px;border-radius:999px;
+  border:1px solid var(--cq-debt-icon-color);background:#fff;color:var(--cq-debt-icon-color);
+  font-size:11.5px;font-weight:800;line-height:1.15;letter-spacing:0;text-align:center;
+}
+.cq-debt-actions .cq-debt-partial{--cq-debt-icon-color:#B57926}
+.cq-debt-actions .cq-debt-settle{--cq-debt-icon-color:#107A68}
+.cq-debt-actions .btn:active{transform:scale(.98)}
+.cq-debt-actions .btn:focus-visible{outline:2px solid #1C3D35;outline-offset:2px}
+@media(max-width:350px){
+  .cq-debt-actions .cq-debt-secondary .btn{font-size:10.5px;gap:4px;padding:4px}
+  .cq-debt-actions .cq-debt-secondary .cq-debt-icon{width:19px;height:19px}
+}
+</style>
+<style id="cq-santander-usd-colores-20261211">
+/* Solo Santander u$s: más contraste entre gastos e ingresos; saldo y custodia intactos. */
+#view-santander-usd .cq-account-action:not(.cq-account-action-ingreso):not(.cq-account-action-custodia){
+  --cq-action-color:#2454D3 !important;--cq-action-tint:#DDE8FF !important;
+  color:#2454D3 !important;background:#DDE8FF !important;border-color:#C4D6FF !important;
+}
+#view-santander-usd .cq-account-action:not(.cq-account-action-ingreso):not(.cq-account-action-custodia) svg{background:#2454D3 !important}
+#view-santander-usd .cq-account-action.cq-account-action-ingreso{
+  --cq-action-color:#11823B !important;--cq-action-tint:#DDF6E5 !important;
+  color:#4F7C16 !important;background:#DDF6E5 !important;border-color:#C5EBCF !important;
+}
+#view-santander-usd .cq-account-action.cq-account-action-ingreso svg{background:#4F9A13 !important}
+#view-santander-usd .cq-su-gasto{border-left:4px solid #2454D3;background:linear-gradient(90deg,#F2F6FF 0,#FFFFFF 34px,#FFFFFF 100%) !important}
+#view-santander-usd .cq-su-ingreso{border-left:4px solid #11823B;background:linear-gradient(90deg,#F2FBF5 0,#FFFFFF 34px,#FFFFFF 100%) !important}
+#view-santander-usd .cq-su-gasto .gasto-val,
+#view-santander-usd .cq-su-total-gasto .cq-filter-total-value{color:#2454D3 !important}
+#view-santander-usd .cq-su-gasto .gasto-tag{
+  color:#2454D3 !important;background:#E3ECFF !important;border:1px solid #C7D7FF !important;
+}
+#view-santander-usd .cq-su-total-gasto .cq-filter-total-card,
+#view-santander-usd .cq-su-total-gasto{background:linear-gradient(180deg,#F7FAFF 0,#EEF4FF 100%) !important;border-color:#D6E3FF !important}
+#view-santander-usd .cq-su-ingreso .gasto-val,
+#view-santander-usd .cq-su-total-ingreso .cq-filter-total-value{color:#11823B !important}
+#view-santander-usd .cq-su-ingreso .gasto-tag{
+  color:#11823B !important;background:#E5F7EA !important;border:1px solid #C9EBD3 !important;
+}
+#view-santander-usd .cq-su-total-ingreso .cq-filter-total-card,
+#view-santander-usd .cq-su-total-ingreso{background:linear-gradient(180deg,#F7FDF8 0,#EFFAF1 100%) !important;border-color:#D7EEDD !important}
+</style>
 </head>
 <body>
 
@@ -1914,7 +2263,8 @@ body{overflow-x:hidden!important}
 
     <div id="cqAuthChecking">
       <div class="cq-auth-spinner"></div>
-      <div class="cq-auth-status" style="text-align:center">Verificando acceso…</div>
+      <div class="cq-auth-status" id="cqAuthStatus" style="text-align:center">Verificando acceso…</div>
+      <button class="cq-auth-btn secondary" id="cqAuthRetry" type="button" style="display:none">Reintentar conexión</button>
     </div>
 
     <div id="cqAuthLogin" style="display:none">
@@ -1943,6 +2293,30 @@ body{overflow-x:hidden!important}
     </div>
   </div>
 </div>
+<script id="cq-auth-watchdog">
+(function(){
+  var status=document.getElementById('cqAuthStatus');
+  var retry=document.getElementById('cqAuthRetry');
+  var spinner=document.querySelector('#cqAuthChecking .cq-auth-spinner');
+  var timer;
+  window.cqAuthStopChecking=function(){clearTimeout(timer);};
+  window.cqAuthSlow=function(message){
+    clearTimeout(timer);
+    status.textContent=message||'La conexión está tardando más de lo habitual.';
+    retry.style.display='block';
+    spinner.style.display='none';
+  };
+  window.cqAuthStartChecking=function(){
+    clearTimeout(timer);
+    status.textContent='Verificando acceso…';
+    spinner.style.display='';
+    retry.style.display='none';
+    timer=setTimeout(function(){window.cqAuthSlow();},10000);
+  };
+  retry.addEventListener('click',function(){location.reload();});
+  window.cqAuthStartChecking();
+})();
+</script>
 
 
 <div class="modal-bg" id="modal-tc-global">
@@ -2039,12 +2413,26 @@ body{overflow-x:hidden!important}
   </div>
 </div>
 
+<!-- MODAL: retiro de socios en USD -->
+<div class="modal-bg" id="modal-retiro-socios">
+  <div class="modal">
+    <div class="modal-hd"><span class="modal-ttl" id="rs-ttl">Fondos en custodia</span><button class="modal-x" onclick="closeModal('modal-retiro-socios')">×</button></div>
+    <div class="mbody">
+      <div class="fld"><label>¿Qué socio recibe los fondos en custodia?</label><div class="payer-chips" id="rs-payer-chips"></div></div>
+      <div class="fld"><label>Monto en custodia u$s</label><input type="number" id="rs-monto" min="0.01" step="0.01" placeholder="0" oninput="cqRetiroPreview()"></div>
+      <div class="fld"><label>Fecha</label><input type="date" id="rs-fecha"></div>
+      <div class="cq-ing-note" id="rs-preview" style="display:block;padding:12px;background:#EFF7F2;border-radius:8px;line-height:1.5">Los fondos siguen siendo de la empresa. Se descuentan de la cuenta y el 50% se registra a favor del otro socio en Deuda u$s.</div>
+    </div>
+    <div class="mfooter"><button class="btn btn-s btn-sm" onclick="closeModal('modal-retiro-socios')">Cancelar</button><button class="btn btn-p btn-sm" id="rs-save" onclick="cqGuardarRetiroSocios()">Confirmar custodia</button></div>
+  </div>
+</div>
+
 <!-- MODAL: gasto sobre fondo/cuenta (sin deuda) -->
 <div class="modal-bg" id="modal-gasto-fondo">
   <div class="modal">
     <div class="modal-hd"><span class="modal-ttl" id="gf-ttl">Nuevo gasto</span><button class="modal-x" onclick="closeModal('modal-gasto-fondo')">×</button></div>
     <div class="mbody">
-      <div id="gf-usd-purpose-wrap" style="display:none"><div class="fld"><label>¿Qué tipo de salida es?</label><div class="usd-purpose"><button type="button" id="gf-purpose-cambio" onclick="cqSetUsdPurpose('gf','cambio')">💱 Cambio de moneda</button><button type="button" id="gf-purpose-pago" onclick="cqSetUsdPurpose('gf','pago')">💳 Pago</button></div></div></div>
+      <div id="gf-usd-purpose-wrap" style="display:none"><div class="fld"><label>¿Qué tipo de salida es?</label><div class="usd-purpose usd-purpose-3"><button type="button" id="gf-purpose-cambio" onclick="cqSetUsdPurpose('gf','cambio')">💱 Cambio de moneda</button><button type="button" id="gf-purpose-pago" onclick="cqSetUsdPurpose('gf','pago')">💳 Pago</button><button type="button" id="gf-purpose-imputacion" onclick="cqSetUsdPurpose('gf','imputacion')">🏗️ Pago con imputación a Gastos</button></div></div></div>
       <div class="fld"><label id="gf-monto-label">Monto</label><input type="number" id="gf-monto" min="0" step="0.01" placeholder="0" oninput="cqUsdMontoChanged('gf');cqImpRenderReparto('gf')"></div>
       <!-- Para gastos de Fondo común $ y Santander $, la descripción se toma de Comentario/Subrubro. -->
       <input type="hidden" id="gf-desc">
@@ -2052,10 +2440,10 @@ body{overflow-x:hidden!important}
         <label>Concepto</label>
         <input type="text" id="gf-pago-concepto" placeholder="Ej. Pago proveedor, compra, servicio...">
       </div>
-      <div class="fx-box" id="gf-fx-box"><div class="fld"><label>Tipo de cambio</label><input type="number" id="gf-fx-tc" min="1" step="1" oninput="cqFxRecalc('gf')"></div><div class="fld"><label>Total convertido a pesos</label><div class="fx-total" id="gf-fx-total">$ 0</div></div><div class="row2"><div class="fld"><label>A Fondo común $</label><input type="number" id="gf-fx-fondo" min="0" step="0.01" value="0" oninput="cqFxSplit('gf','fondo')"></div><div class="fld"><label>A Banco $</label><input type="number" id="gf-fx-banco" min="0" step="0.01" value="0" oninput="cqFxSplit('gf','banco')"></div></div><div class="fld"><label>Observación <span style="font-weight:600;text-transform:none;letter-spacing:0;color:#94a3b8">(opcional)</span></label><input type="text" id="gf-fx-obs" placeholder="Ej. pago proveedor, transferencia, cambio, etc."></div><div class="fx-note">La suma debe coincidir con el total convertido. Tanto en Cambio de moneda como en Pago, al guardar se generan automáticamente los movimientos en pesos.</div></div>
+      <div class="fx-box" id="gf-fx-box"><div class="fld"><label>Tipo de cambio</label><input type="number" id="gf-fx-tc" min="1" step="1" oninput="cqFxRecalc('gf');if(cqUsdImputacion('gf')){cqImpRenderReparto('gf');if(window.cqCajaPanolPreview)cqCajaPanolPreview('gf');}"></div><div class="fld"><label>Total convertido a pesos</label><div class="fx-total" id="gf-fx-total">$ 0</div></div><div id="gf-fx-distribucion"><div class="row2"><div class="fld"><label>A Fondo común $</label><input type="number" id="gf-fx-fondo" min="0" step="0.01" value="0" oninput="cqFxSplit('gf','fondo')"></div><div class="fld"><label>A Banco $</label><input type="number" id="gf-fx-banco" min="0" step="0.01" value="0" oninput="cqFxSplit('gf','banco')"></div></div><div class="fld"><label>Observación <span style="font-weight:600;text-transform:none;letter-spacing:0;color:#94a3b8">(opcional)</span></label><input type="text" id="gf-fx-obs" placeholder="Ej. pago proveedor, transferencia, cambio, etc."></div><div class="fx-note">La suma debe coincidir con el total convertido. Tanto en Cambio de moneda como en Pago, al guardar se generan automáticamente los movimientos en pesos.</div></div><div class="fx-note" id="gf-fx-imputacion-note" style="display:none">Se debitan los dólares, se ingresan los pesos en Fondo común $ y se registra allí el gasto por el mismo importe. Todo en una sola operación vinculada.</div></div>
       <div class="fld"><label>Fecha</label><input type="date" id="gf-fecha"></div>
       <div class="imputacion-box" id="gf-imputacion-box">
-        <div class="imputacion-title"><span>🏗️ Imputación a Gastos</span><small>Solo salidas en pesos</small></div><div class="cq-add-gastos-row">
+        <div class="imputacion-title"><span>🏗️ Imputación a Gastos</span><small id="gf-imputacion-moneda">Solo salidas en pesos</small></div><div class="cq-add-gastos-row">
           <div class="cq-add-gastos-copy">
             <b>Agregar a Gastos</b>
             <small>Imputar esta salida a la planilla de Gastos</small>
@@ -2311,8 +2699,12 @@ body{overflow-x:hidden!important}
   <!-- ══════════ DEUDA $ ══════════ -->
   <div id="view-deuda-pesos">
     <div class="balanza" id="balanza-pesos"></div>
-    <div style="display:flex;gap:8px;margin-bottom:10px">
-      <button class="btn btn-full" style="background:#2B7BE0;color:#fff" onclick="openGastoDeuda('pesos')">+ Cargar gasto</button>
+    <div class="cq-debt-actions" style="--cq-debt-accent:#2B7BE0">
+      <button type="button" class="btn cq-debt-primary" onclick="openGastoDeuda('pesos')"><span class="cq-debt-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></span><span>Cargar gasto</span></button>
+      <div class="cq-debt-secondary" id="cq-debt-secondary-pesos" hidden>
+        <button type="button" class="btn cq-debt-partial" onclick="openPagoParcial('pesos')"><span class="cq-debt-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 8h18m-4-4 4 4-4 4M21 16H3m4-4-4 4 4 4"/></svg></span><span>Pago parcial</span></button>
+        <button type="button" class="btn cq-debt-settle" onclick="openLiquidar('pesos')"><span class="cq-debt-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12 4 4L19 6"/></svg></span><span>Liquidar deuda</span></button>
+      </div>
     </div>
     <div class="sec-ttl">Historial</div>
     <div id="lista-deuda-pesos"></div>
@@ -2321,8 +2713,12 @@ body{overflow-x:hidden!important}
   <!-- ══════════ DEUDA U$S ══════════ -->
   <div id="view-deuda-usd" style="display:none">
     <div class="balanza" id="balanza-usd"></div>
-    <div style="display:flex;gap:8px;margin-bottom:10px">
-      <button class="btn btn-full" style="background:#3A8A20;color:#fff" onclick="openGastoDeuda('usd')">+ Cargar gasto</button>
+    <div class="cq-debt-actions" style="--cq-debt-accent:#3A8A20">
+      <button type="button" class="btn cq-debt-primary" onclick="openGastoDeuda('usd')"><span class="cq-debt-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></span><span>Cargar gasto</span></button>
+      <div class="cq-debt-secondary" id="cq-debt-secondary-usd" hidden>
+        <button type="button" class="btn cq-debt-partial" onclick="openPagoParcial('usd')"><span class="cq-debt-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 8h18m-4-4 4 4-4 4M21 16H3m4-4-4 4 4 4"/></svg></span><span>Pago parcial</span></button>
+        <button type="button" class="btn cq-debt-settle" onclick="openLiquidar('usd')"><span class="cq-debt-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12 4 4L19 6"/></svg></span><span>Liquidar deuda</span></button>
+      </div>
     </div>
     <div class="sec-ttl">Historial</div>
     <div id="lista-deuda-usd"></div>
@@ -2331,9 +2727,9 @@ body{overflow-x:hidden!important}
   <!-- ══════════ FONDO COMÚN $ ══════════ -->
   <div id="view-fondo-pesos" style="display:none">
     <div class="kpi-row" id="kpi-fondo-pesos"></div>
-    <div style="display:flex;gap:8px;margin-bottom:10px">
-      <button class="btn btn-full" style="background:#C8882A;color:#fff" onclick="openGastoFondo('fondo-pesos')">+ Gasto</button>
-      <button class="btn btn-s btn-full" onclick="openIngreso('fondo-pesos')">+ Ingreso</button>
+    <div class="cq-account-actions">
+      <button type="button" class="btn cq-account-action" style="--cq-action-color:#C8882A;--cq-action-tint:#F5E6C8" onclick="openGastoFondo('fondo-pesos')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 16l8-8 M10 8h6v6"/></svg><span>Gasto</span></button>
+      <button type="button" class="btn btn-s cq-account-action cq-account-action-ingreso" onclick="openIngreso('fondo-pesos')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 8l-8 8 M8 10v6h6"/></svg><span>Ingreso</span></button>
     </div>
     <div class="sec-ttl">Movimientos</div>
     <div id="lista-fondo-pesos"></div>
@@ -2342,9 +2738,10 @@ body{overflow-x:hidden!important}
   <!-- ══════════ FONDO COMÚN U$S ══════════ -->
   <div id="view-fondo-usd" style="display:none">
     <div class="kpi-row" id="kpi-fondo-usd"></div>
-    <div style="display:flex;gap:8px;margin-bottom:10px">
-      <button class="btn btn-full" style="background:#7B3FA0;color:#fff" onclick="openGastoFondo('fondo-usd')">+ Gasto</button>
-      <button class="btn btn-s btn-full" onclick="openIngreso('fondo-usd')">+ Ingreso</button>
+    <div class="cq-account-actions cq-account-actions-usd">
+      <button type="button" class="btn cq-account-action" style="--cq-action-color:#7B3FA0;--cq-action-tint:#EADCF3" onclick="openGastoFondo('fondo-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 16l8-8 M10 8h6v6"/></svg><span>Gasto</span></button>
+      <button type="button" class="btn btn-s cq-account-action cq-account-action-ingreso" onclick="openIngreso('fondo-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 8l-8 8 M8 10v6h6"/></svg><span>Ingreso</span></button>
+      <button type="button" class="btn btn-s cq-account-action cq-account-action-custodia" onclick="cqOpenRetiroSocios('fondo-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2l9 4v6c0 5-4 8-9 10-5-2-9-5-9-10V6l9-4z"/><path d="m8 12 3 3 5-6"/></svg><span>Fondos en<br>custodia</span></button>
     </div>
     <div class="sec-ttl">Movimientos</div>
     <div id="lista-fondo-usd"></div>
@@ -2353,9 +2750,9 @@ body{overflow-x:hidden!important}
   <!-- ══════════ SANTANDER ══════════ -->
   <div id="view-santander" style="display:none">
     <div class="kpi-row" id="kpi-santander"></div>
-    <div style="display:flex;gap:8px;margin-bottom:10px">
-      <button class="btn btn-full" style="background:#C0392B;color:#fff" onclick="openGastoFondo('santander')">+ Gasto</button>
-      <button class="btn btn-s btn-full" onclick="openIngreso('santander')">+ Ingreso</button>
+    <div class="cq-account-actions">
+      <button type="button" class="btn cq-account-action" style="--cq-action-color:#C0392B;--cq-action-tint:#FDECEA" onclick="openGastoFondo('santander')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 16l8-8 M10 8h6v6"/></svg><span>Gasto</span></button>
+      <button type="button" class="btn btn-s cq-account-action cq-account-action-ingreso" onclick="openIngreso('santander')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 8l-8 8 M8 10v6h6"/></svg><span>Ingreso</span></button>
     </div>
     <div class="sec-ttl">Movimientos</div>
     <div id="lista-santander"></div>
@@ -2364,9 +2761,10 @@ body{overflow-x:hidden!important}
   <!-- ══════════ SANTANDER U$S ══════════ -->
   <div id="view-santander-usd" style="display:none">
     <div class="kpi-row" id="kpi-santander-usd"></div>
-    <div style="display:flex;gap:8px;margin-bottom:10px">
-      <button class="btn btn-full" style="background:#107A68;color:#fff" onclick="openGastoFondo('santander-usd')">+ Gasto</button>
-      <button class="btn btn-s btn-full" onclick="openIngreso('santander-usd')">+ Ingreso</button>
+    <div class="cq-account-actions cq-account-actions-usd">
+      <button type="button" class="btn cq-account-action" style="--cq-action-color:#2B5EA7;--cq-action-tint:#EBF0FA" onclick="openGastoFondo('santander-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 16l8-8 M10 8h6v6"/></svg><span>Gasto</span></button>
+      <button type="button" class="btn btn-s cq-account-action cq-account-action-ingreso" onclick="openIngreso('santander-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 8l-8 8 M8 10v6h6"/></svg><span>Ingreso</span></button>
+      <button type="button" class="btn btn-s cq-account-action cq-account-action-custodia" onclick="cqOpenRetiroSocios('santander-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2l9 4v6c0 5-4 8-9 10-5-2-9-5-9-10V6l9-4z"/><path d="m8 12 3 3 5-6"/></svg><span>Fondos en<br>custodia</span></button>
     </div>
     <div class="sec-ttl">Movimientos</div>
     <div id="lista-santander-usd"></div>
@@ -2500,6 +2898,7 @@ function cqNuevoMovimientoId(){
 }
 // CQ 25/08/2026 — guardia de arranque segura.
 var cqCajaRemoteLoaded=false;
+var cqCajaStartupChecksDone=false;
 var cqCajaRemoteLoadError=false;
 var suppressRemoteUntil=0, pendingActivity=null, lastRemoteUpdatedAt=null, lastRemoteRevision=0;
 // CQ 30/08/2026 — protección multi-dispositivo: conservar cambios locales hasta confirmación remota.
@@ -2839,19 +3238,24 @@ async function cqConfirmarCajaAntesDeIntegrar(movId){
   // Conservar una copia del movimiento antes de cualquier await. Si por una anomalía
   // el guardado devolviera OK pero el ID no estuviera realmente en Firebase, podemos
   // reponerlo sin depender de una referencia vieja.
-  var esperado=null,esperadoKey='';
-  if(movId!=null){
-    var sid=String(movId);
-    var keys=['deudaPesos','deudaUsd','fondoPesosMovs','fondoUsdMovs','santanderMovs','santanderUsdMovs'];
-    for(var i=0;i<keys.length&&!esperado;i++){
+  var ids=Array.isArray(movId)?movId:(movId==null?[]:[movId]);
+  var esperados=[];
+  var keys=['deudaPesos','deudaUsd','fondoPesosMovs','fondoUsdMovs','santanderMovs','santanderUsdMovs'];
+  ids.forEach(function(id){
+    for(var i=0;i<keys.length;i++){
       var arr=Array.isArray(DB[keys[i]])?DB[keys[i]]:[];
-      var m=arr.find(function(x){return String(x&&x.id)===sid;});
-      if(m){esperado=JSON.parse(JSON.stringify(m));esperadoKey=keys[i];}
+      var m=arr.find(function(x){return String(x&&x.id)===String(id);});
+      if(m){esperados.push({id:id,key:keys[i],mov:JSON.parse(JSON.stringify(m))});break;}
     }
+  });
+  if(Array.isArray(movId)&&esperados.length!==ids.length)return false;
+  function contieneTodos(db){
+    return !!db&&esperados.every(function(e){
+      return (db[e.key]||[]).some(function(x){return String(x&&x.id)===String(e.id);});
+    });
   }
-
   var ok=await saveToFirebase();
-  if(!ok||!esperado)return !!ok;
+  if(!ok||!esperados.length)return !!ok;
 
   // Barrera real: no iniciar Gastos/Materiales/Pañol hasta comprobar que el movimiento
   // existe en el documento REMOTO de Caja. Esto hace que el verde externo nunca sea la
@@ -2862,14 +3266,7 @@ async function cqConfirmarCajaAntesDeIntegrar(movId){
     var snap=await f.getDoc(ref);
     var data=snap.exists()?(snap.data()||{}):{};
     var remoto=data.db?cqCajaSnapshotDB(data.db):null;
-    var existe=false;
-    if(remoto){
-      ['deudaPesos','deudaUsd','fondoPesosMovs','fondoUsdMovs','santanderMovs','santanderUsdMovs'].some(function(k){
-        existe=(remoto[k]||[]).some(function(x){return String(x&&x.id)===String(movId);});
-        return existe;
-      });
-    }
-    if(existe)return true;
+    if(contieneTodos(remoto))return true;
 
     console.error('Caja: Firebase confirmó la transacción pero no contiene el movimiento esperado',movId);
 
@@ -2880,8 +3277,10 @@ async function cqConfirmarCajaAntesDeIntegrar(movId){
       lastRemoteRevision=Number(data.revision)||lastRemoteRevision;
       DB=cqCajaSnapshotDB(remoto);
     }
-    if(!DB[esperadoKey])DB[esperadoKey]=[];
-    if(!(DB[esperadoKey]||[]).some(function(x){return String(x&&x.id)===String(movId);})){DB[esperadoKey].push(esperado);}
+    esperados.forEach(function(e){
+      if(!DB[e.key])DB[e.key]=[];
+      if(!(DB[e.key]||[]).some(function(x){return String(x&&x.id)===String(e.id);})){DB[e.key].push(e.mov);}
+    });
     cqCajaLocalRevision++;
     cqCajaLocalDirty=true;
     localStorage.setItem(DB_KEY,JSON.stringify(DB));
@@ -2894,14 +3293,7 @@ async function cqConfirmarCajaAntesDeIntegrar(movId){
     // Una última verificación por ID. Si no aparece, no se lanzan vínculos externos.
     var snap2=await f.getDoc(ref);
     var r2=(snap2.exists()&&snap2.data()&&snap2.data().db)?cqCajaSnapshotDB(snap2.data().db):null;
-    var existe2=false;
-    if(r2){
-      ['deudaPesos','deudaUsd','fondoPesosMovs','fondoUsdMovs','santanderMovs','santanderUsdMovs'].some(function(k){
-        existe2=(r2[k]||[]).some(function(x){return String(x&&x.id)===String(movId);});
-        return existe2;
-      });
-    }
-    if(!existe2){
+    if(!contieneTodos(r2)){
       cqCajaLocalDirty=true;
       cqCajaGuardarPendienteSeguro();
       setSyncStatus('Sync: pendiente',true);
@@ -2977,12 +3369,13 @@ async function loadFromFirebase(){
 
   cqCajaRemoteLoaded=false;
   cqCajaRemoteLoadError=false;
+  var f=window._cqFirebase;
 
   try{
     setSyncStatus('Sync: cargando...');
-    var f=window._cqFirebase;
     var ref=f.doc(f.db,FIRESTORE_COLLECTION,FIRESTORE_DOC_ID);
     var snap=await f.getDoc(ref);
+    if(window._cqFirebase!==f)return false;
 
     if(!(snap.exists()&&snap.data()&&snap.data().db)){
       // SEGURIDAD: jamás reconstruir Firebase desde localStorage automáticamente.
@@ -3042,10 +3435,18 @@ async function loadFromFirebase(){
       setSyncStatus('Sync: ON');
     }
 
+    if(window._cqFirebase!==f)return false;
+    // Arrancar verificaciones auxiliares sólo después de adoptar la base remota
+    // y recuperar movimientos pendientes. Evita reparar datos viejos del caché.
+    if(!cqCajaStartupChecksDone){
+      cqCajaStartupChecksDone=true;
+      document.dispatchEvent(new Event('cq-caja-remote-ready'));
+    }
     await cqDispararBackupCajaConfirmada();
     return true;
 
   }catch(e){
+    if(window._cqFirebase!==f)return false;
     console.warn(e);
     cqCajaRemoteLoaded=false;
     cqCajaRemoteLoadError=true;
@@ -3089,7 +3490,7 @@ function listenFirebase(){
   if(firebaseUnsub||!window._cqFirebaseReady||!window._cqFirebase)return;
   var f=window._cqFirebase;
   firebaseUnsub=f.onSnapshot(f.doc(f.db,FIRESTORE_COLLECTION,FIRESTORE_DOC_ID),function(snap){
-    if(!snap.exists()||!snap.data().db)return;
+    if(window._cqFirebase!==f||!snap.exists()||!snap.data().db)return;
     var data=snap.data();
     cqCajaRemoteLoaded=true;
     cqCajaRemoteLoadError=false;
@@ -3120,9 +3521,7 @@ function listenFirebase(){
   },function(e){console.warn(e);setSyncStatus('Sync: error',true);});
 }
 document.addEventListener('cq-firebase-ready',loadFromFirebase);
-setTimeout(function(){
-  if(!window._cqFirebaseReady){setSyncStatus('Sync: local',true);renderCurrent();}
-},1800);
+setSyncStatus('Sync: esperando acceso',true);
 
 window.addEventListener('beforeunload',function(){
   // localStorage es síncrono: dejar una última foto recuperable si hay algo pendiente.
@@ -3332,7 +3731,13 @@ function reporteMovimientos(){
     var tipo=m.tipo==='ingreso'?'ingreso':(m.tipo==='gasto'?'gasto':''); if(!tipo)return;
     var imps=Array.isArray(m.imputaciones)&&m.imputaciones.length?m.imputaciones:[null];
     imps.forEach(function(imp){
-      var monto=imp&&Number(imp.monto)>0?Number(imp.monto):Number(m.monto)||0;
+      var monto=imp&&m.pagoImputadoOrigenId?Number(imp.monto)||0:(imp&&Number(imp.monto)>0?Number(imp.monto):Number(m.monto)||0);
+      // Reporte de Caja conserva la moneda real de la cuenta. Las imputaciones
+      // de un pago USD están en ARS: distribuir los USD proporcionalmente.
+      if(moneda==='usd'&&m.usdPurpose==='imputacion'&&imp){
+        var totalARS=Number(m.totalPesos)||Math.round((Number(m.monto)||0)*(Number(m.tc)||0)*100)/100;
+        monto=totalARS>0?(Number(m.monto)||0)*(Number(imp.monto)||0)/totalARS:0;
+      }
       var obra='';
       if(imp){
         obra=imp.obra||imp.obraLabel||imp.obraId||'';
@@ -3442,7 +3847,7 @@ function calcBalance(moneda){
   // Aportes reales: solamente gastos de la empresa.
   lista.forEach(function(g){
     var monto=Number(g.monto)||0;
-    if(g.tipo!=='pago_parcial' && g.tipo!=='liquidacion'){
+    if(g.tipo!=='pago_parcial' && g.tipo!=='liquidacion' && g.tipo!=='retiro_socio'){
       totalPorSocio[g.pagador]=(totalPorSocio[g.pagador]||0)+monto;
     }
   });
@@ -3472,6 +3877,15 @@ function calcBalance(moneda){
       diff[pagador]=(diff[pagador]||0)+monto;
       diff[receptor]=(diff[receptor]||0)-monto;
     }
+  });
+
+  // Retiro compartido: el socio que retira debe la mitad al otro.
+  lista.forEach(function(g){
+    if(g.tipo!=='retiro_socio'||!SOCIOS.includes(g.pagador))return;
+    var acreedor=SOCIOS.find(function(s){return s!==g.pagador;});
+    var monto=Number(g.monto)||0;
+    diff[g.pagador]-=monto;
+    diff[acreedor]+=monto;
   });
 
   return {
@@ -3524,12 +3938,8 @@ function renderBalanza(moneda){
     +'<div class="balanza-msg">'+msg+'</div>'
     +'<div class="balanza-sub">'+sub+'</div>';
 
-  if(Math.abs(d1)>=0.5){
-    html+='<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px">'
-      +'<button class="btn btn-s btn-sm" onclick="openPagoParcial(\''+moneda+'\')">+ Pago parcial</button>'
-      +'<button class="btn btn-s btn-sm" onclick="openLiquidar(\''+moneda+'\')">✓ Marcar como liquidado</button>'
-      +'</div>';
-  }
+  var accionesDeuda=document.getElementById('cq-debt-secondary-'+moneda);
+  if(accionesDeuda)accionesDeuda.hidden=Math.abs(d1)<0.5;
   el.innerHTML=html;
 }
 
@@ -3544,6 +3954,8 @@ function cqCajaDetalleImputacion(mov){
   var obras=Array.isArray(mov.imputaciones)?mov.imputaciones.map(function(x){return x.obra||x.obraId;}).filter(Boolean):[];
   var comentario=String(mov.imputacionComentario||'').trim();
   var partes=[];
+  if(mov.usdPurpose==='imputacion')partes.push('Pago con imputación · '+fmtP(Number(mov.totalPesos)||0)+(mov.pagoImputadoViaFondo?' vía Fondo común $':''));
+  if(mov.pagoImputadoOrigenId&&mov.tipo==='gasto')partes.push('Pago vinculado desde '+escapeHTML(labelFondo(mov.pagoImputadoCuenta)));
   if(obras.length)partes.push('🏗️ '+obras.join(' · '));
   if(comentario)partes.push('💬 '+comentario);
   return partes.length?'<div class="gasto-imputacion-meta">'+partes.join('<br>')+'</div>':'';
@@ -3554,15 +3966,15 @@ function cqMovimientosCajaPesos(){
   var out=[];
   try{
     deudaList('pesos').forEach(function(m){if(m&&m.tipo==='gasto')out.push(m);});
-    ['fondo-pesos','santander'].forEach(function(tipo){
+    ['fondo-pesos','santander','fondo-usd','santander-usd'].forEach(function(tipo){
       var cfg=fondoConfig(tipo);
-      (DB[cfg.movs]||[]).forEach(function(m){if(m&&m.tipo==='gasto')out.push(m);});
+      (DB[cfg.movs]||[]).forEach(function(m){if(m&&m.tipo==='gasto'&&(!tipo.endsWith('-usd')||(m.usdPurpose==='imputacion'&&!m.pagoImputadoViaFondo)))out.push(m);});
     });
   }catch(e){}
   return out;
 }
 async function cqVerificarSincronizacionesGastos(){
-  if(cqVerificandoGastos||!window._cqFirebase)return;
+  if(cqVerificandoGastos||!window._cqFirebase||!cqCajaRemoteLoaded)return;
   cqVerificandoGastos=true;
   try{
     var movs=cqMovimientosCajaPesos();
@@ -3640,7 +4052,7 @@ document.addEventListener('visibilitychange',function(){
   if(document.visibilityState==='visible')setTimeout(cqVerificarSincronizacionesGastos,300);
 });
 // CQ 30/10 v4: desactivado escaneo histórico completo; la reparación rápida procesa sólo rojos/pendientes.
-setTimeout(function(){ if(window.cqRepararPendientesGastosCaja) window.cqRepararPendientesGastosCaja(); },1500);
+// La reparación inicial se programa al confirmar la Caja remota.
 
 function renderDeuda(moneda){
   renderBalanza(moneda);
@@ -3661,14 +4073,15 @@ function renderDeuda(moneda){
   var rows=filtrada.map(function(g){
     var isLiq=g.tipo==='liquidacion';
     var isPP=g.tipo==='pago_parcial';
-    var isReal=!isLiq&&!isPP;
+    var isRetiro=g.tipo==='retiro_socio';
+    var isReal=!isLiq&&!isPP&&!isRetiro;
     var anotado=false;
     var esNuevo=esNuevoDeOtro(g); if(esNuevo)tieneNuevos=true;
     return '<div class="gasto-row'+(anotado?' anotado':'')+(esNuevo?' nuevo':'')+'">'
       +'<div class="gasto-fecha">'+fmtFecha(g.fecha)+'</div>'
       +'<div class="gasto-main">'
       +'<div class="gasto-desc">'+(isLiq?'✓ Liquidación':(isPP?'↘ '+(g.desc||'Pago parcial'):(moneda==='pesos'?cqCajaTituloMovimiento(g,'Gasto'):(g.desc||'Gasto'))))+badgeNuevo(g)+'</div>'
-      +'<div class="gasto-meta"><span class="gasto-tag" style="background:'+socioColor(moneda,g.pagador)+';color:#fff">'+g.pagador+'</span>'+(isLiq?'pagó la diferencia':(isPP?'pago parcial':'pagó'))+(g.tc?' · TC '+g.tc:'')+'</div>'
+      +'<div class="gasto-meta"><span class="gasto-tag" style="background:'+socioColor(moneda,g.pagador)+';color:#fff">'+g.pagador+'</span>'+(isRetiro?'en custodia · deuda a favor de '+SOCIOS.find(function(s){return s!==g.pagador;}):(isLiq?'pagó la diferencia':(isPP?'pago parcial':'pagó')))+(!isRetiro&&g.tc?' · TC '+g.tc:'')+'</div>'
       +(isReal&&moneda==='pesos'?cqCajaDetalleImputacion(g):'')
       +'</div>'
       +'<div class="gasto-val">'+fmtMon(moneda,g.monto)+'</div>'
@@ -3847,22 +4260,16 @@ async function cqLoadGastosConfigFirebase(force){
   })();
   return CQ_GASTOS_CONFIG_LOADING;
 }
-document.addEventListener('cq-firebase-ready',function(){
-  cqLoadGastosConfigFirebase(true).then(function(){
-    ['gd','gf'].forEach(function(prefix){
-      var box=document.getElementById(prefix+'-imputacion-box');
-      if(box&&box.classList.contains('show'))cqRenderObrasDesdeGastos(prefix);
-    });
-  }).catch(function(e){console.warn('Config Gastos:',e);});
+document.addEventListener('cq-caja-remote-ready',function(){
+  setTimeout(function(){
+    if(window._cqFirebase)cqLoadGastosConfigFirebase(false).then(function(){
+      ['gd','gf'].forEach(function(prefix){
+        var box=document.getElementById(prefix+'-imputacion-box');
+        if(box&&box.classList.contains('show'))cqRenderObrasDesdeGastos(prefix);
+      });
+    }).catch(function(e){console.warn('Config Gastos:',e);});
+  },1000);
 });
-setTimeout(function(){
-  if(window._cqFirebase)cqLoadGastosConfigFirebase(true).then(function(){
-    ['gd','gf'].forEach(function(prefix){
-      var box=document.getElementById(prefix+'-imputacion-box');
-      if(box&&box.classList.contains('show'))cqRenderObrasDesdeGastos(prefix);
-    });
-  }).catch(function(e){console.warn('Config Gastos:',e);});
-},350);
 
 function cqImpSubrubros(rubroId){
   var cfg=CQ_GASTOS_CONFIG_FIREBASE;
@@ -4083,8 +4490,7 @@ function cqRenderMaterialSeleccionado(){
 
 // Precarga silenciosa: normalmente cuando el usuario toque "Agregar a Materiales"
 // el catálogo real ya estará en memoria.
-document.addEventListener('cq-firebase-ready',function(){setTimeout(function(){cqLoadCatalogoMateriales().catch(function(){});},120);});
-setTimeout(function(){if(window._cqFirebase)cqLoadCatalogoMateriales().catch(function(){});},900);
+document.addEventListener('cq-caja-remote-ready',function(){setTimeout(function(){if(window._cqFirebase)cqLoadCatalogoMateriales().catch(function(){});},1800);});
 
 function cqActualizarBotonMateriales(prefix){
   var box=document.getElementById(prefix+'-materiales-action');
@@ -4729,10 +5135,11 @@ function cqTodosMovimientosPesosMateriales(){
   (DB.deudaPesos||[]).forEach(function(m){if(m&&m.tipo==='gasto'&&m.imputacionRubro==='mat')arr.push(m);});
   (DB.fondoPesosMovs||[]).forEach(function(m){if(m&&m.tipo==='gasto'&&m.imputacionRubro==='mat')arr.push(m);});
   (DB.santanderMovs||[]).forEach(function(m){if(m&&m.tipo==='gasto'&&m.imputacionRubro==='mat')arr.push(m);});
+  (DB.fondoUsdMovs||[]).concat(DB.santanderUsdMovs||[]).forEach(function(m){if(m&&m.tipo==='gasto'&&m.usdPurpose==='imputacion'&&!m.pagoImputadoViaFondo&&m.imputacionRubro==='mat')arr.push(m);});
   return arr;
 }
 async function cqVerificarSincronizacionesMateriales(){
-  if(cqVerificandoMateriales||!window._cqFirebase)return;
+  if(cqVerificandoMateriales||!window._cqFirebase||!cqCajaRemoteLoaded)return;
   cqVerificandoMateriales=true;
   try{
     var estado=await cqCgMatLeerEstadoReal();
@@ -4764,13 +5171,13 @@ window.addEventListener('focus',function(){setTimeout(cqVerificarSincronizacione
 document.addEventListener('visibilitychange',function(){
   if(document.visibilityState==='visible')setTimeout(cqVerificarSincronizacionesMateriales,450);
 });
-setTimeout(cqVerificarSincronizacionesMateriales,1900);
+document.addEventListener('cq-caja-remote-ready',function(){setTimeout(cqVerificarSincronizacionesMateriales,3200);});
 
 function cqImpEsPesos(prefix){
   if(prefix==='gd')return gdMoneda==='pesos';
-  return gfTipo==='fondo-pesos'||gfTipo==='santander';
+  return gfTipo==='fondo-pesos'||gfTipo==='santander'||cqUsdImputacion(prefix);
 }
-function cqImpMonto(prefix){return parseFloat(document.getElementById(prefix+'-monto').value)||0;}
+function cqImpMonto(prefix){return cqUsdImputacion(prefix)?cqFxTotal(prefix):(parseFloat(document.getElementById(prefix+'-monto').value)||0);}
 function cqImpAgregarActivo(prefix){
   var el=document.getElementById(prefix+'-agregar-gastos');
   return !el || !!el.checked;
@@ -4961,7 +5368,7 @@ function cqImpRenderReparto(prefix,existing){
   wrap.innerHTML='<div class="imputacion-resumen">Elegiste '+ids.length+' obras. Indicá cuánto corresponde a cada una.</div>'+
     ids.map(function(id){
       var o=obras.find(function(x){return x.id===id;})||{label:id};
-      var val=map[id]!=null?map[id]:equal;
+      var val=map[id]!=null?map[id]:(cqUsdImputacion(prefix)?(Math.floor(Math.round(monto*100)/ids.length)+(ids.indexOf(id)<Math.round(monto*100)%ids.length?1:0))/100:equal);
       return '<div class="reparto-row"><span>'+o.label+'</span><input type="number" min="0" step="0.01" data-obra="'+id+'" value="'+(Math.round(val*100)/100)+'" oninput="cqImpActualizarTotal(\''+prefix+'\')"></div>';
     }).join('');
   cqImpActualizarTotal(prefix);
@@ -5312,19 +5719,28 @@ function cqBorrarIngresoAporteFondoUsd(sourceId){
 
 var cqUsdPurpose={gd:'pago',gf:'pago'};
 function cqIsUsdPrefix(prefix){return prefix==='gd'?gdMoneda==='usd':(gfTipo==='fondo-usd'||gfTipo==='santander-usd');}
-function cqSetUsdPurpose(prefix,purpose){
+function cqUsdImputacion(prefix){return prefix==='gf'&&cqIsUsdPrefix(prefix)&&cqUsdPurpose.gf==='imputacion';}
+function cqSetUsdPurpose(prefix,purpose,data){
+  var anterior=cqUsdPurpose[prefix];
   cqUsdPurpose[prefix]=purpose;
-  ['cambio','pago','aporte'].forEach(function(x){
+  ['cambio','pago','aporte','imputacion'].forEach(function(x){
     var b=document.getElementById(prefix+'-purpose-'+x);
     if(b)b.classList.toggle('active',x===purpose);
   });
 
   var isUsd=cqIsUsdPrefix(prefix);
   var fx=document.getElementById(prefix+'-fx-box');
-  if(fx)fx.classList.toggle('show',isUsd && purpose==='cambio');
+  var imputar=cqUsdImputacion(prefix);
+  if(fx)fx.classList.toggle('show',isUsd && (purpose==='cambio'||imputar));
 
   var imp=document.getElementById(prefix+'-imputacion-box');
-  if(imp)imp.style.display=(isUsd?'none':'');
+  if(imp){imp.style.display=(isUsd&&!imputar?'none':'');if(prefix==='gf')imp.classList.toggle('show',!isUsd||imputar);}
+  if(prefix==='gf'){
+    document.getElementById('gf-fx-distribucion').style.display=imputar?'none':'';
+    document.getElementById('gf-fx-imputacion-note').style.display=imputar?'':'none';
+    document.getElementById('gf-imputacion-moneda').textContent=imputar?'Equivalente en pesos':'Solo salidas en pesos';
+    if(imputar&&anterior!=='imputacion')cqImpInit('gf',data||null);
+  }
 
   // Fondo/Santander USD: Pago directo = solo importe + concepto.
   if(prefix==='gf'){
@@ -5338,7 +5754,7 @@ function cqSetUsdPurpose(prefix,purpose){
     }
   }
 
-  if(isUsd && purpose==='cambio')cqFxRecalc(prefix);
+  if(isUsd && (purpose==='cambio'||imputar))cqFxRecalc(prefix);
   if(document.getElementById(prefix+'-comision-impacto'))cqComisionCajaChanged(prefix);
 }
 function cqPrepareUsdPurpose(prefix,isUsd){
@@ -5480,6 +5896,7 @@ function openEditDeuda(moneda,id){
   if(gdModal)gdModal.classList.toggle('gd-pesos-layout',moneda==='pesos');
   var g=deudaList(moneda).find(function(x){return x.id===id;});
   if(!g) return;
+  if(g.tipo==='retiro_socio')return cqEditarRetiroDesdeDeuda(g);
   document.getElementById('gd-ttl').textContent='Editar gasto';
   document.getElementById('gd-monto-label').textContent='Monto '+(moneda==='pesos'?'$':'u$s');
   document.getElementById('gd-monto').value=g.monto;
@@ -5644,6 +6061,7 @@ async function borrarDeuda(moneda,id){
   if(cqCajaBorradoEnCurso)return;
   var lista=deudaList(moneda);
   var mov=lista.find(function(x){return x.id===id;});
+  if(mov&&mov.tipo==='retiro_socio')return cqBorrarRetiroSocios(mov.retiroCuenta,mov.retiroOrigenId);
   var detalle=mov ? ((mov.desc||'Movimiento')+' · '+fmtMon(moneda,mov.monto)) : 'este movimiento';
   if(!confirm('¿Eliminar '+(mov&&mov.tipo==='ingreso'?'ingreso':'gasto')+'?\\n\\nVas a eliminar: '+detalle+'\\n\\nEsta acción no se puede deshacer.')) return;
   if(!mov)return;
@@ -5958,7 +6376,7 @@ function cqEliminarIngresoCajaChicaDesdeFondo(mov){
 // El verde significa que el ingreso vinculado existe AHORA, no solo que se creó alguna vez.
 var cqVerificandoCajaChica=false;
 async function cqVerificarIngresosCajaChica(){
-  if(cqVerificandoCajaChica||!window._cqFirebase)return;
+  if(cqVerificandoCajaChica||!window._cqFirebase||!cqCajaRemoteLoaded)return;
   cqVerificandoCajaChica=true;
   try{
     // No autorreparar ni recrear ingresos de Caja Chica para gastos imputados a Gastos.
@@ -6037,14 +6455,10 @@ async function cqVerificarIngresosCajaChica(){
     cqVerificandoCajaChica=false;
   }
 }
-// Verificación al abrir: dos intentos cortos, sin polling permanente. El segundo
-// cubre el caso en que la Caja remota termina de cargar después de pintar la UI.
-function cqProgramarVerificacionCajaChica(){
-  setTimeout(cqVerificarIngresosCajaChica,700);
-  setTimeout(cqVerificarIngresosCajaChica,3200);
-}
-document.addEventListener('cq-firebase-ready',cqProgramarVerificacionCajaChica);
-cqProgramarVerificacionCajaChica();
+// Una verificación de Caja Chica después de adoptar la Caja remota.
+document.addEventListener('cq-caja-remote-ready',function(){
+  setTimeout(cqVerificarIngresosCajaChica,4100);
+});
 
 // ═══════════════════════════════════════════
 // DETALLE DE OPERACIONES VINCULADAS USD -> ARS
@@ -6060,6 +6474,37 @@ function cqBuscarOrigenCambio(sourceId){
     if(m)return {tipo:grupos[i].tipo,mov:m};
   }
   return null;
+}
+function cqPagoImputadoPartidas(sourceId){
+  var arr=(DB.fondoPesosMovs||[]).filter(function(m){return String(m.pagoImputadoOrigenId||'')===String(sourceId);});
+  return {ingreso:arr.find(function(m){return m.tipo==='ingreso';}),gasto:arr.find(function(m){return m.tipo==='gasto';})};
+}
+function cqPagoImputadoDatos(mov){
+  if(mov&&mov.pagoImputadoViaFondo)return cqPagoImputadoPartidas(mov.id).gasto||mov;
+  return mov;
+}
+function cqPagoImputadoBloquearTipo(bloquear){
+  ['cambio','pago','imputacion'].forEach(function(x){
+    var b=document.getElementById('gf-purpose-'+x);if(b)b.disabled=!!bloquear&&x!=='imputacion';
+  });
+}
+function cqPagoImputadoQuitarPartidas(sourceId){
+  DB.fondoPesosMovs=(DB.fondoPesosMovs||[]).filter(function(m){return String(m.pagoImputadoOrigenId||'')!==String(sourceId);});
+}
+function cqPagoImputadoActualizar(source,anterior,imp,comision,origen){
+  var prev=cqPagoImputadoPartidas(source.id),now=new Date().toISOString();
+  // Preserve IDs on edits, so linked external records are updated rather than duplicated.
+  var base={monto:source.totalPesos,tc:source.tc,fecha:source.fecha,pagoImputadoOrigenId:source.id,pagoImputadoCuenta:origen,updatedPor:CURRENT_USER,updatedAt:now};
+  var ingreso=Object.assign({id:prev.ingreso?prev.ingreso.id:cqNuevoMovimientoId(),creadoPor:CURRENT_USER,creadoAt:now},prev.ingreso||{},base,{tipo:'ingreso',desc:'Conversión para pago desde '+labelFondo(origen)});
+  var gasto=Object.assign({id:prev.gasto?prev.gasto.id:cqNuevoMovimientoId(),creadoPor:CURRENT_USER,creadoAt:now},prev.gasto||{},base,imp,comision,{tipo:'gasto',desc:source.desc,cajaChicaIngreso:false});
+  // Remove previous pair and any conversion-only peso credit for this USD source.
+  cqPagoImputadoQuitarPartidas(source.id);
+  cqBorrarIngresosCambio(source.id);
+  DB.fondoPesosMovs.push(ingreso,gasto);
+  source.pagoImputadoViaFondo=true;
+  source.pagoImputadoIngresoId=ingreso.id;
+  source.pagoImputadoGastoId=gasto.id;
+  return {ingreso:ingreso,gasto:gasto,gastoAnterior:prev.gasto?JSON.parse(JSON.stringify(prev.gasto)):null};
 }
 function cqDestinosCambio(sourceId){
   var out=[];
@@ -6078,31 +6523,36 @@ function cqOpenMovimientoVinculado(tipo,id){
   var m=(DB[cfg.movs]||[]).find(function(x){return x.id===id;});
   if(!m)return;
 
-  var sourceId=m.cambioOrigenId||m.id;
-  var origen=m.cambioOrigenId?cqBuscarOrigenCambio(sourceId):{tipo:tipo,mov:m};
-  if(!origen||!origen.mov){openEditFondoMov(tipo,id);return;}
+  var sourceId=m.pagoImputadoOrigenId||m.cambioOrigenId||m.id;
+  var origen=(m.pagoImputadoOrigenId||m.cambioOrigenId)?cqBuscarOrigenCambio(sourceId):{tipo:tipo,mov:m};
+  if(!origen||!origen.mov){if(m.pagoImputadoOrigenId){toast('No se encontró el pago USD de origen.');return;}openEditFondoMov(tipo,id);return;}
 
   var src=origen.mov;
   var esDeudaUsd=origen.tipo==='deuda-usd';
   var srcCfg=esDeudaUsd?{titulo:labelDeuda('usd'),fmt:function(n){return fmtMon('usd',n);}}:fondoConfig(origen.tipo);
   var dests=cqDestinosCambio(sourceId);
-  var esPago=src.usdPurpose==='pago'||src.pagoUsdConvertido;
+  var esImputado=src.pagoImputadoViaFondo===true;
+  if(esImputado){
+    var par=cqPagoImputadoPartidas(sourceId);
+    dests=[par.ingreso,par.gasto].filter(Boolean).map(function(m){return {tipo:'fondo-pesos',label:'Fondo común $',mov:m};});
+  }
+  var esPago=src.usdPurpose==='pago'||src.pagoUsdConvertido||esImputado;
   var total=Number(src.totalPesos)||dests.reduce(function(s,d){return s+(Number(d.mov.monto)||0);},0);
   var obs=String(src.observacion||'').trim();
   var html='<div class="cq-linked-summary">'
-    +'<div class="cq-linked-hero"><div><div class="cq-linked-kicker">'+(esPago?'Pago convertido':'Cambio de moneda')+'</div><div class="cq-linked-title">'+escapeHTML(srcCfg.titulo)+'</div></div><div class="cq-linked-amount">-'+srcCfg.fmt(src.monto)+'</div></div>'
+    +'<div class="cq-linked-hero"><div><div class="cq-linked-kicker">'+(esImputado?'Pago con imputación':(esPago?'Pago convertido':'Cambio de moneda'))+'</div><div class="cq-linked-title">'+escapeHTML(srcCfg.titulo)+'</div></div><div class="cq-linked-amount">-'+srcCfg.fmt(src.monto)+'</div></div>'
     +'<div class="cq-linked-grid">'
       +'<div class="cq-linked-cell"><small>Fecha</small><b>'+escapeHTML(fmtFecha(src.fecha))+'</b></div>'
       +'<div class="cq-linked-cell"><small>Tipo de cambio</small><b>$ '+escapeHTML(String(src.tc||0))+'</b></div>'
       +'<div class="cq-linked-cell"><small>Total generado en pesos</small><b>'+fmtP(total)+'</b></div>'
-      +'<div class="cq-linked-cell"><small>Operación</small><b>'+(esPago?'Pago':'Cambio de moneda')+'</b></div>'
+      +'<div class="cq-linked-cell"><small>Operación</small><b>'+(esImputado?'Pago con imputación a Gastos':(esPago?'Pago':'Cambio de moneda'))+'</b></div>'
     +'</div>'
     +(obs?'<div class="cq-linked-note"><b>Observación:</b> '+escapeHTML(obs)+'</div>':'')
     +'<div class="cq-linked-dests">';
 
   if(dests.length){
     dests.forEach(function(d){
-      html+='<div class="cq-linked-dest"><span>Ingreso → '+escapeHTML(d.label)+'</span><b>+'+fmtP(d.mov.monto)+'</b></div>';
+      html+='<div class="cq-linked-dest"><span>'+(d.mov.tipo==='gasto'?'Gasto desde ':'Ingreso → ')+escapeHTML(d.label)+'</span><b>'+(d.mov.tipo==='gasto'?'-':'+')+fmtP(d.mov.monto)+'</b></div>';
     });
   }else{
     html+='<div class="cq-linked-note">No se encontraron movimientos en pesos vinculados.</div>';
@@ -6121,7 +6571,8 @@ function cqOpenEditFondoMovSmart(tipo,id){
   var cfg=fondoConfig(tipo);
   var m=(DB[cfg.movs]||[]).find(function(x){return x.id===id;});
   if(!m)return;
-  if(m.cambioOrigenId||m.cambioMoneda||m.pagoUsdConvertido||m.usdPurpose==='cambio'){
+  if(m.retiroSocios)return cqOpenRetiroSocios(tipo,m.id);
+  if(m.pagoImputadoViaFondo||m.pagoImputadoOrigenId||m.cambioOrigenId||m.cambioMoneda||m.pagoUsdConvertido||m.usdPurpose==='cambio'){
     cqOpenMovimientoVinculado(tipo,id);
     return;
   }
@@ -6153,11 +6604,32 @@ function toggleAnotadoFondo(tipo,id){
   persist();
   renderFondo(tipo);
 }
-function cqExportarSantanderExcel(){
-  if(typeof XLSX==='undefined'){
+var cqXlsxLoading=null, cqXlsxExportando=false;
+function cqCargarXlsx(){
+  if(window.XLSX)return Promise.resolve(window.XLSX);
+  if(cqXlsxLoading)return cqXlsxLoading;
+  cqXlsxLoading=new Promise(function(resolve,reject){
+    var script=document.createElement('script');
+    var timer=setTimeout(function(){script.remove();reject(new Error('Tiempo de espera de Excel'));},15000);
+    script.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+    script.async=true;
+    script.onload=function(){clearTimeout(timer);if(window.XLSX)resolve(window.XLSX);else reject(new Error('Excel no disponible'));};
+    script.onerror=function(){clearTimeout(timer);script.remove();reject(new Error('Error al cargar Excel'));};
+    document.head.appendChild(script);
+  }).catch(function(e){cqXlsxLoading=null;throw e;});
+  return cqXlsxLoading;
+}
+async function cqExportarSantanderExcel(){
+  if(cqXlsxExportando)return;
+  cqXlsxExportando=true;
+  try{
+    if(!window.XLSX)toast('Preparando Excel…');
+    await cqCargarXlsx();
+    if(!window._cqAuthProfile)return;
+  }catch(e){
     toast('No se pudo cargar el módulo de Excel');
     return;
-  }
+  }finally{cqXlsxExportando=false;}
   var tipo='santander', cfg=fondoConfig(tipo);
   var movs=(DB[cfg.movs]||[]).slice().sort(function(a,b){return (a.fecha||'').localeCompare(b.fecha||'')||Number(a.id)-Number(b.id);});
   var saldo=Number(DB[cfg.saldoInit])||0;
@@ -6176,6 +6648,8 @@ function cqExportarSantanderExcel(){
 }
 function renderFondo(tipo){
   var cfg=fondoConfig(tipo);
+  var gastoColor=tipo==='santander-usd'?'#2B5EA7':cfg.accent;
+  var gastoTint=tipo==='santander-usd'?'#EBF0FA':cfg.accentL;
   var movs=(DB[cfg.movs]||[]).slice().sort(function(a,b){return a.fecha.localeCompare(b.fecha)||a.id-b.id;});
   var saldo=fondoSaldo(tipo);
   var totalIngresos=(DB[cfg.saldoInit]||0)+movs.filter(function(m){return m.tipo==='ingreso';}).reduce(function(s,m){return s+m.monto;},0);
@@ -6203,8 +6677,8 @@ function renderFondo(tipo){
   var usdGastos=esPesos?filtradosGasto.reduce(function(s,m){return s+(m.tc?m.monto/m.tc:0);},0):0;
   var usdIngresos=esPesos?filtradosIngreso.reduce(function(s,m){return s+(m.tc?m.monto/m.tc:0);},0):0;
   var totalHtml='<div class="filtro-total">'
-    +'<div class="cq-filter-total-card"><div class="cq-filter-total-label"><span>Gastos</span><span class="cq-filter-count">'+filtradosGasto.length+'</span></div><span class="cq-filter-total-value" style="color:'+cfg.accent+'">'+cfg.fmt(totalGastos)+'</span>'+(esPesos?'<span class="cq-filter-total-usd">≈ '+fmtU(usdGastos)+'</span>':'')+'</div>'
-    +'<div class="cq-filter-total-card"><div class="cq-filter-total-label"><span>Ingresos</span><span class="cq-filter-count">'+filtradosIngreso.length+'</span></div><span class="cq-filter-total-value" style="color:#0A6E3A">'+cfg.fmt(totalIngresosFiltrados)+'</span>'+(esPesos?'<span class="cq-filter-total-usd">≈ '+fmtU(usdIngresos)+'</span>':'')+'</div>'
+    +'<div class="cq-filter-total-card'+(tipo==='santander-usd'?' cq-su-total-gasto':'')+'"><div class="cq-filter-total-label"><span>Gastos</span><span class="cq-filter-count">'+filtradosGasto.length+'</span></div><span class="cq-filter-total-value" style="color:'+gastoColor+'">'+cfg.fmt(totalGastos)+'</span>'+(esPesos?'<span class="cq-filter-total-usd">≈ '+fmtU(usdGastos)+'</span>':'')+'</div>'
+    +'<div class="cq-filter-total-card'+(tipo==='santander-usd'?' cq-su-total-ingreso':'')+'"><div class="cq-filter-total-label"><span>Ingresos</span><span class="cq-filter-count">'+filtradosIngreso.length+'</span></div><span class="cq-filter-total-value" style="color:#0A6E3A">'+cfg.fmt(totalIngresosFiltrados)+'</span>'+(esPesos?'<span class="cq-filter-total-usd">≈ '+fmtU(usdIngresos)+'</span>':'')+'</div>'
     +'</div>';
   if(!filtrada.length){
     document.getElementById(listaId).innerHTML=filtroBar+totalHtml+'<div class="card"><div class="empty">No hay movimientos para ese filtro.</div></div>';
@@ -6215,14 +6689,14 @@ function renderFondo(tipo){
     var isIng=m.tipo==='ingreso';
     var anotado=false;
     var esNuevo=esNuevoDeOtro(m); if(esNuevo)tieneNuevos=true;
-    return '<div class="gasto-row'+(anotado?' anotado':'')+(esNuevo?' nuevo':'')+'">'
+    return '<div class="gasto-row'+(tipo==='santander-usd'?(isIng?' cq-su-ingreso':' cq-su-gasto'):'')+(anotado?' anotado':'')+(esNuevo?' nuevo':'')+'">'
       +'<div class="gasto-fecha">'+fmtFecha(m.fecha)+'</div>'
-      +'<div class="gasto-main"><div class="gasto-desc">'+(isIng?(m.desc||'Ingreso'):((tipo==='fondo-pesos'||tipo==='santander')?cqCajaTituloMovimiento(m,'Gasto'):(m.desc||'Gasto')))+badgeNuevo(m)+'</div>'
-      +'<div class="gasto-meta"><span class="gasto-tag" style="background:'+(isIng?'#EBF7F0':cfg.accentL)+';color:'+(isIng?'#0A6E3A':cfg.accent)+'">'+(isIng?'INGRESO':'GASTO')+'</span>'+(m.tc?' TC '+m.tc:'')+'</div>'
-      +(isIng?cqIngresoDetalleIntegracion(m):((tipo==='fondo-pesos'||tipo==='santander')?cqCajaDetalleImputacion(m):''))+'</div>'
-      +'<div class="gasto-val" style="color:'+(isIng?'#0A6E3A':cfg.accent)+'">'+(isIng?'+':'-')+cfg.fmt(m.monto)+'</div>'
+      +'<div class="gasto-main"><div class="gasto-desc">'+(isIng?(m.desc||'Ingreso'):((tipo==='fondo-pesos'||tipo==='santander'||m.usdPurpose==='imputacion')?cqCajaTituloMovimiento(cqPagoImputadoDatos(m),m.pagoImputadoViaFondo?'Pago con imputación':'Gasto'):(m.desc||'Gasto')))+badgeNuevo(m)+'</div>'
+      +'<div class="gasto-meta"><span class="gasto-tag" style="background:'+(isIng?'#EBF7F0':gastoTint)+';color:'+(isIng?'#0A6E3A':gastoColor)+'">'+(m.retiroSocios?'CUSTODIA':(isIng?'INGRESO':'GASTO'))+'</span>'+(m.retiroSocios?' · '+m.retiroSocio:(m.tc?' TC '+m.tc:''))+'</div>'
+      +(isIng?cqIngresoDetalleIntegracion(m):((tipo==='fondo-pesos'||tipo==='santander'||m.usdPurpose==='imputacion')?cqCajaDetalleImputacion(m):''))+'</div>'
+      +'<div class="gasto-val" style="color:'+(isIng?'#0A6E3A':gastoColor)+'">'+(isIng?'+':'-')+cfg.fmt(m.monto)+'</div>'
       +'<div class="gasto-actions">'
-      +(isIng?cqIngresoSyncHTML(m):((tipo==='fondo-pesos'||tipo==='santander')?cqDualSyncHTML(m,tipo):''))
+      +(isIng?cqIngresoSyncHTML(m):((tipo==='fondo-pesos'||tipo==='santander'||m.usdPurpose==='imputacion')?cqDualSyncHTML(cqPagoImputadoDatos(m),tipo):''))
       +'<button class="icon-btn" onclick="cqOpenEditFondoMovSmart(\''+tipo+'\','+m.id+')" title="Ver / editar movimiento">✎</button><button class="icon-btn del" onclick="borrarFondoMov(\''+tipo+'\','+m.id+')">✕</button></div>'
       +'</div>';
   }).join('');
@@ -6233,6 +6707,7 @@ function renderFondo(tipo){
 var gfTipo=null, gfEditId=null;
 function openGastoFondo(tipo){
   gfTipo=tipo; gfEditId=null;
+  cqPagoImputadoBloquearTipo(false);
   var cfg=fondoConfig(tipo);
   document.getElementById('gf-ttl').textContent='Nuevo gasto · '+cfg.titulo;
   document.getElementById('gf-monto-label').textContent='Monto '+cfg.label;
@@ -6240,13 +6715,13 @@ function openGastoFondo(tipo){
   if(document.getElementById('gf-desc')) document.getElementById('gf-desc').value='';
   document.getElementById('gf-fecha').value=todayISO();
   fillDatalists();
+  cqPrepareUsdPurpose('gf',tipo==='fondo-usd'||tipo==='santander-usd');
   cqImpInit('gf',null);
   var gfPagoConceptNew=document.getElementById('gf-pago-concepto');
   if(gfPagoConceptNew)gfPagoConceptNew.value='';
   var ccCheckNew=document.getElementById('gf-ingreso-caja-chica');
   if(ccCheckNew)ccCheckNew.checked=false;
   cqImpToggleAgregar('gf');
-  cqPrepareUsdPurpose('gf',tipo==='fondo-usd'||tipo==='santander-usd');
   cqComisionCajaInit('gf',null);
   openModal('modal-gasto-fondo');
 }
@@ -6254,6 +6729,13 @@ function openEditFondoMov(tipo,id){
   var cfg=fondoConfig(tipo);
   var m=(DB[cfg.movs]||[]).find(function(x){return x.id===id;});
   if(!m) return;
+  if(m.retiroSocios)return cqOpenRetiroSocios(tipo,m.id);
+  if(m.pagoImputadoOrigenId){
+    var origen=cqBuscarOrigenCambio(m.pagoImputadoOrigenId);
+    if(origen)return openEditFondoMov(origen.tipo,origen.mov.id);
+    toast('No se encontró el pago de origen.');return;
+  }
+  cqPagoImputadoBloquearTipo(false);
   if(m.tipo==='ingreso'){
     gfTipo=null;
     openEditIngreso(tipo,id);
@@ -6266,12 +6748,16 @@ function openEditFondoMov(tipo,id){
   if(document.getElementById('gf-desc')) document.getElementById('gf-desc').value=m.desc||'';
   document.getElementById('gf-fecha').value=m.fecha;
   fillDatalists();
+  cqPrepareUsdPurpose('gf',cqIsUsdPrefix('gf'));
   cqImpInit('gf',m);
   var gfPagoConceptEdit=document.getElementById('gf-pago-concepto');
   if(gfPagoConceptEdit)gfPagoConceptEdit.value=m.desc||'';
   if(gfTipo==='fondo-usd'||gfTipo==='santander-usd'){
-    cqPrepareUsdPurpose('gf',true);
-    if(m.cambioMoneda||m.usdPurpose==='cambio'){
+    if(m.usdPurpose==='imputacion'){
+      document.getElementById('gf-fx-tc').value=Number(m.tc)||getLastTC()||'';
+      cqSetUsdPurpose('gf','imputacion',cqPagoImputadoDatos(m));
+      cqPagoImputadoBloquearTipo(m.pagoImputadoViaFondo===true);
+    }else if(m.cambioMoneda||m.usdPurpose==='cambio'){
       cqUsdPurpose.gf='cambio';
       cqSetUsdPurpose('gf','cambio');
       cqFxCargarEdicion('gf',m);
@@ -6283,8 +6769,48 @@ function openEditFondoMov(tipo,id){
   var ccCheckEdit=document.getElementById('gf-ingreso-caja-chica');
   if(ccCheckEdit)ccCheckEdit.checked=(gfTipo==='fondo-pesos' && m.cajaChicaIngreso===true);
   cqImpToggleAgregar('gf');
-  cqComisionCajaInit('gf',m);
+  cqComisionCajaInit('gf',cqPagoImputadoDatos(m));
   openModal('modal-gasto-fondo');
+}
+var cqPagoImputadoGuardando=false;
+async function cqGuardarPagoImputadoViaFondo(tipo,anterior,monto,tc,fecha,desc,imp,comision){
+  if(cqPagoImputadoGuardando)return;
+  cqPagoImputadoGuardando=true;
+  try{
+    // A direct USD commission being converted must lose its old external record first.
+    if(anterior&&!anterior.pagoImputadoViaFondo&&anterior.comisionCajaResumen){
+      if(!await cqComisionCajaEliminar(anterior,tipo))return;
+    }
+    var cfg=fondoConfig(tipo),now=new Date().toISOString();
+    if(!DB[cfg.movs])DB[cfg.movs]=[];
+    if(!DB.fondoPesosMovs)DB.fondoPesosMovs=[];
+    // Do not copy integration metadata onto the USD source. Its ARS expense is the sole owner.
+    var fuente=Object.assign({id:anterior?anterior.id:cqNuevoMovimientoId(),creadoPor:(anterior&&anterior.creadoPor)||CURRENT_USER,creadoAt:(anterior&&anterior.creadoAt)||now},{tipo:'gasto',monto:monto,tc:tc,fecha:fecha,desc:desc,usdPurpose:'imputacion',totalPesos:Math.round(monto*tc*100)/100,updatedPor:CURRENT_USER,updatedAt:now});
+    var par=cqPagoImputadoActualizar(fuente,anterior,imp,comision,tipo);
+    var ix=DB[cfg.movs].findIndex(function(x){return String(x.id)===String(fuente.id);});
+    if(ix>=0)DB[cfg.movs][ix]=fuente;else DB[cfg.movs].push(fuente);
+    // One persist call for all three legs of the operation.
+    persist('Pago con imputación: '+cfg.fmt(monto)+' → '+fmtP(fuente.totalPesos)+' vía Fondo común $');
+    closeModal('modal-gasto-fondo');renderFondo(tipo);renderFondo('fondo-pesos');
+    if(currentTab==='reporte')renderReporte();
+    if(!await cqConfirmarCajaAntesDeIntegrar([fuente.id,par.ingreso.id,par.gasto.id]))return;
+    var actual=cqCajaMovimientoActualPorId(fuente.id),actualPar=cqPagoImputadoPartidas(fuente.id);
+    if(!actual||!actualPar.ingreso||!actualPar.gasto||actualPar.ingreso.monto!==actualPar.gasto.monto||actualPar.gasto.monto!==actual.totalPesos){
+      toast('Caja no confirmó las tres partidas vinculadas. No se envió a Gastos.');return;
+    }
+    var gasto=actualPar.gasto,old=par.gastoAnterior;
+    cqLanzarSyncMaterialesCaja(gasto,old);
+    // The expense behaves exactly like a normal Fondo común $ expense (incl. commission).
+    if(gasto.comisionCajaResumen||(old&&old.comisionCajaResumen)){
+      try{
+        await cqComisionCajaSync(gasto,old,'fondo-pesos');
+        await cqSyncMovimientoGastos(gasto,labelFondo('fondo-pesos'),old);
+        cqCajaPatchMovimientoActual(gasto.id,{comisionCajaSyncEstado:gasto.comisionCajaResumen?'ok':'no',comisionCajaSyncError:''});
+        persist();renderFondo(tipo);renderFondo('fondo-pesos');
+      }catch(e){console.warn('Pago imputado → Comisión',e);toast('Pago guardado; comisión pendiente de sincronizar');}
+    }else cqLanzarSyncMovimiento(gasto,labelFondo('fondo-pesos'),old);
+    toast('✓ Pago registrado vía Fondo común $');
+  }finally{cqPagoImputadoGuardando=false;}
 }
 async function guardarGastoFondo(){
   if(!asegurarUsuarioElegido()) return;
@@ -6296,16 +6822,19 @@ async function guardarGastoFondo(){
   if(!fecha){alert('Seleccioná una fecha');return;}
   var esUsd=(gfTipo==='fondo-usd'||gfTipo==='santander-usd');
   var esCambio=esUsd&&cqUsdPurpose.gf==='cambio';
+  var esImputacion=cqUsdImputacion('gf');
   var esPagoUsd=esUsd&&cqUsdPurpose.gf==='pago';
   var conceptoPagoUsd=esPagoUsd?String((document.getElementById('gf-pago-concepto')||{}).value||'').trim():'';
   if(esPagoUsd&&!conceptoPagoUsd){alert('Ingresá el concepto del pago.');return;}
   var fx=esCambio?cqFxRead('gf'):null;if(fx&&fx.error){alert(fx.error);return;}
   var comisionCaja=cqComisionCajaRead('gf');if(comisionCaja.error){alert(comisionCaja.error);return;}
-  var imp=esUsd?{}:cqImpRead('gf'); if(imp.error){alert(imp.error);return;}
+  var tcImputacion=esImputacion?Number(document.getElementById('gf-fx-tc').value):0;
+  if(esImputacion&&(!(tcImputacion>0)||!Number.isFinite(tcImputacion)||!(cqFxTotal('gf')>0)||!Number.isFinite(cqFxTotal('gf')))){alert('Ingresá un tipo de cambio y monto válidos.');return;}
+  var imp=esUsd&&!esImputacion?{}:cqImpRead('gf'); if(imp.error){alert(imp.error);return;}
   // No se pide Concepto/Descripción por duplicado en las salidas en pesos.
   // El comentario existente es la descripción principal; si está vacío, usamos
   // el subrubro elegido para mantener un movimiento identificable en Caja.
-  if(gfTipo==='fondo-pesos'||gfTipo==='santander'){
+  if(gfTipo==='fondo-pesos'||gfTipo==='santander'||esImputacion){
     var notaGasto=String(imp.imputacionComentario||'').trim();
     var nombreSubrubro=String(imp.imputacionSubrubroLabel||'').trim();
     var descripcionAnterior='';
@@ -6315,9 +6844,14 @@ async function guardarGastoFondo(){
     }
     desc=notaGasto||nombreSubrubro||descripcionAnterior||'Gasto';
   }
+  var fuenteAnterior=gfEditId?(DB[fondoConfig(gfTipo).movs]||[]).find(function(x){return x.id===gfEditId;}):null;
+  if(fuenteAnterior&&fuenteAnterior.pagoImputadoViaFondo&&!esImputacion){alert('Editá el pago manteniendo su tipo de operación vinculada.');return;}
+  if(esImputacion&&(!fuenteAnterior||fuenteAnterior.pagoImputadoViaFondo||fuenteAnterior.usdPurpose!=='imputacion')){
+    return cqGuardarPagoImputadoViaFondo(gfTipo,fuenteAnterior,monto,tcImputacion,fecha,desc,imp,comisionCaja);
+  }
   var ingresoCajaChicaSolicitado=(!esUsd && gfTipo==='fondo-pesos')?cqCajaChicaDebeIngresar():false;
   var cfg=fondoConfig(gfTipo);
-  var tc=esCambio?fx.tc:getLastTC();
+  var tc=esCambio?fx.tc:(esImputacion?tcImputacion:getLastTC());
   if(esCambio&&tc>0)cqActualizarUltimoTCDesdeCarga(tc);
   if(!DB[cfg.movs])DB[cfg.movs]=[];
   var movSync=null,oldSync=null;
@@ -6328,7 +6862,16 @@ async function guardarGastoFondo(){
       var descGuardar=esPagoUsd?conceptoPagoUsd:desc;
       DB[cfg.movs][idx]=Object.assign({},DB[cfg.movs][idx],{monto:monto,desc:descGuardar,fecha:fecha,updatedPor:CURRENT_USER,updatedAt:new Date().toISOString()},imp,comisionCaja,(tc?{tc:tc}:{}));
       movSync=DB[cfg.movs][idx];
-      if(esCambio){
+      if(oldSync.usdPurpose==='imputacion'&&!esImputacion){
+        Object.assign(movSync,{imputaciones:[],imputacionPendienteGastos:false,imputacionRubro:'',imputacionRubroLabel:'',imputacionSubrubro:'',imputacionSubrubroLabel:'',imputacionComentario:'',gastosSyncEstado:'no',gastosSyncError:'',materialesAgregar:false,materialesCantidades:[],materialesProducto:null,materialesSyncEstado:'no',panolAgregar:false,panolSinPrecio:false,panolCantidad:0,panolProducto:null,panolSyncEstado:'no'});
+      }
+      if(esImputacion){
+        cqBorrarIngresosCambio(movSync.id);
+        movSync.usdPurpose='imputacion';
+        movSync.totalPesos=cqFxTotal('gf');
+        delete movSync.cambioMoneda;delete movSync.pagoUsdDirecto;delete movSync.pagoUsdConvertido;
+        delete movSync.fxFondo;delete movSync.fxBanco;delete movSync.observacion;
+      }else if(esCambio){
         movSync.desc='Cambio de moneda';
         movSync.cambioMoneda=true;
         movSync.usdPurpose='cambio';
@@ -6352,7 +6895,10 @@ async function guardarGastoFondo(){
   } else {
     var nuevo=Object.assign({id:cqNuevoMovimientoId(),tipo:'gasto',monto:monto,desc:desc,fecha:fecha,creadoPor:CURRENT_USER,creadoAt:new Date().toISOString()},imp,comisionCaja);
     if(tc) nuevo.tc=tc;
-    if(esCambio){
+    if(esImputacion){
+      nuevo.usdPurpose='imputacion';
+      nuevo.totalPesos=cqFxTotal('gf');
+    }else if(esCambio){
       nuevo.desc='Cambio de moneda';
       nuevo.cambioMoneda=true;
       nuevo.usdPurpose='cambio';
@@ -6392,7 +6938,16 @@ async function guardarGastoFondo(){
     movSync=movConfirmado;
   }
   var sincronizarComision=!!(movSync&&(movSync.comisionCajaResumen||(oldSync&&oldSync.comisionCajaResumen)));
-  if((tipoSync==='fondo-pesos'||tipoSync==='santander')&&movSync){
+  var imputacionAnterior=!!(oldSync&&oldSync.usdPurpose==='imputacion');
+  var imputacionActual=!!(movSync&&movSync.usdPurpose==='imputacion');
+  var integraNormal=tipoSync==='fondo-pesos'||tipoSync==='santander'||imputacionActual;
+  if(imputacionAnterior&&!imputacionActual&&movSync){
+    // Limpiar la imputación anterior antes de crear un posible vínculo de comisión USD.
+    try{await cqSyncMovimientoGastos(movSync,labelFondo(tipoSync),oldSync);}
+    catch(e){console.warn('Limpieza de imputación USD',e);toast('No se pudo actualizar la imputación anterior');return;}
+    cqLanzarSyncMaterialesCaja(movSync,oldSync);
+  }
+  if(integraNormal&&movSync){
     cqLanzarSyncMaterialesCaja(movSync,oldSync);
     if(!sincronizarComision)cqLanzarSyncMovimiento(movSync,labelFondo(tipoSync),oldSync);
   }
@@ -6402,7 +6957,7 @@ async function guardarGastoFondo(){
   if(sincronizarComision){
     try{
       await cqComisionCajaSync(movSync,oldSync,tipoSync);
-      if(tipoSync==='fondo-pesos'||tipoSync==='santander'){
+      if(integraNormal){
         await cqSyncMovimientoGastos(movSync,labelFondo(tipoSync),oldSync);
         movSync.comisionCajaSyncEstado=movSync.comisionCajaResumen?'ok':'no';
       }
@@ -6418,7 +6973,7 @@ async function guardarGastoFondo(){
 
 // Comisión pagada desde las salidas de Caja: una única imputación real a Gastos.
 function cqComisionCajaEsUsd(prefix){
-  return prefix==='gd'?gdMoneda==='usd':gfTipo==='fondo-usd'||gfTipo==='santander-usd';
+  return prefix==='gd'?gdMoneda==='usd':cqIsUsdPrefix(prefix)&&!cqUsdImputacion(prefix);
 }
 function cqComisionCajaLlenarObras(prefix,data){
   var sel=document.getElementById(prefix+'-comision-obra');if(!sel)return;
@@ -6555,7 +7110,7 @@ async function cqComisionCajaSync(mov,oldMov,tipo){
   var nuevo=!!(mov&&mov.comisionCajaResumen),anterior=!!(oldMov&&oldMov.comisionCajaResumen);
   if(!nuevo&&!anterior)return;
   try{
-    if(tipo==='pesos'||tipo==='fondo-pesos'||tipo==='santander'){
+    if(tipo==='pesos'||tipo==='fondo-pesos'||tipo==='santander'||(mov&&mov.usdPurpose==='imputacion')){
       // ARS: borrar vínculo antiguo "caja_comision_*" antes de que el envío
       // normal de Gastos guarde el ÚNICO registro con finTipo="comision".
       // El upsert por cajaMovimientoId limpia también otras copias del mismo movimiento.
@@ -7100,11 +7655,38 @@ async function guardarIngreso(){
   persist();renderFondo(ingTipo);
   if(!huboError&&(movSync.ingresoGastosAgregar||movSync.ingresoFinAgregar))toast('✓ Ingreso sincronizado');
 }
+async function cqBorrarPagoImputadoViaFondo(tipo,mov){
+  if(!confirm('¿Eliminar el pago con imputación completo?\n\nSe eliminará la salida en dólares, el ingreso y gasto en Fondo común $, y sus vínculos con Gastos/Materiales/Pañol.'))return;
+  if(!cqCajaMostrarEliminando())return;
+  try{
+    var par=cqPagoImputadoPartidas(mov.id),gasto=par.gasto;
+    if(!gasto||!par.ingreso){toast('La operación está incompleta. No se eliminó ninguna partida.');return;}
+    if(!await cqEliminarVinculosGastos(gasto))return;
+    if(!await cqEliminarVinculosMateriales(gasto)){
+      try{await cqSyncMovimientoGastos(gasto,labelFondo('fondo-pesos'),null);}catch(e){}
+      return;
+    }
+    var cfg=fondoConfig(tipo);
+    DB[cfg.movs]=(DB[cfg.movs]||[]).filter(function(x){return String(x.id)!==String(mov.id);});
+    cqPagoImputadoQuitarPartidas(mov.id);
+    persist('Se eliminó el pago vinculado desde '+labelFondo(tipo));
+    var ok=await cqConfirmarCajaAntesDeIntegrar();
+    renderFondo(tipo);renderFondo('fondo-pesos');if(currentTab==='reporte')renderReporte();
+    toast(ok?'Pago vinculado eliminado':'El pago quedó pendiente de sincronizar en Caja');
+  }finally{cqCajaOcultarEliminando();}
+}
 async function borrarFondoMov(tipo,id){
   if(cqCajaBorradoEnCurso)return;
   var cfg=fondoConfig(tipo);
   var lista=DB[cfg.movs]||[];
   var mov=lista.find(function(x){return x.id===id;});
+  if(mov&&mov.retiroSocios)return cqBorrarRetiroSocios(tipo,id);
+  if(mov&&mov.pagoImputadoOrigenId){
+    var origen=cqBuscarOrigenCambio(mov.pagoImputadoOrigenId);
+    if(!origen){toast('No se encontró el pago USD de origen.');return;}
+    return borrarFondoMov(origen.tipo,origen.mov.id);
+  }
+  if(mov&&mov.pagoImputadoViaFondo)return cqBorrarPagoImputadoViaFondo(tipo,mov);
   var detalle=mov ? ((mov.desc||'Movimiento')+' · '+cfg.fmt(mov.monto)) : 'este movimiento';
   if(!confirm('¿Eliminar '+(mov&&mov.tipo==='ingreso'?'ingreso':'gasto')+'?\n\nVas a eliminar: '+detalle+'\n\nEsta acción no se puede deshacer.')) return;
   if(!mov)return;
@@ -7119,7 +7701,7 @@ async function borrarFondoMov(tipo,id){
     var okComision=await cqComisionCajaEliminar(mov,tipo);
     if(!okComision)return;
   }
-  if(mov.tipo!=='ingreso'&&(tipo==='fondo-pesos'||tipo==='santander')){
+  if(mov.tipo!=='ingreso'&&(tipo==='fondo-pesos'||tipo==='santander'||mov.usdPurpose==='imputacion')){
     var okG=await cqEliminarVinculosGastos(mov);
     if(!okG)return;
     var okM=await cqEliminarVinculosMateriales(mov);
@@ -7148,6 +7730,97 @@ async function borrarFondoMov(tipo,id){
 }
 
 // ═══════════════════════════════════════════
+// RETIRO DE SOCIOS — salida USD + deuda vinculada (50%), sin imputación externa.
+// Ambos registros se guardan en una sola revisión de Caja.
+var cqRetiroTipo=null,cqRetiroEditId=null,cqRetiroGuardando=false;
+function cqRetiroCuentaValida(tipo){return tipo==='fondo-usd'||tipo==='santander-usd';}
+function cqRetiroMitad(monto){return Math.round(Math.round(monto*100)/2)/100;}
+function cqRetiroMovimiento(tipo,id){
+  if(!cqRetiroCuentaValida(tipo))return null;
+  return (DB[fondoConfig(tipo).movs]||[]).find(function(m){return m.retiroSocios===true&&String(m.id)===String(id);})||null;
+}
+function cqRetiroSocioElegido(){
+  var b=document.querySelector('#rs-payer-chips .payer-chip.active');
+  return b&&SOCIOS.includes(b.dataset.s)?b.dataset.s:'';
+}
+function cqRetiroPreview(){
+  var socio=cqRetiroSocioElegido();
+  var monto=Number(document.getElementById('rs-monto').value);
+  var otro=SOCIOS.find(function(s){return s!==socio;});
+  var el=document.getElementById('rs-preview');
+  el.textContent=socio&&Number.isFinite(monto)&&monto>0
+    ?'Se descuentan '+fmtU(monto)+' de '+labelFondo(cqRetiroTipo)+'. '+socio+' le deberá '+fmtU(cqRetiroMitad(monto))+' a '+otro+' (se suma a la deuda actual).'
+    :'Los fondos siguen siendo de la empresa. Se descuentan de la cuenta y el 50% se registra a favor del otro socio en Deuda u$s.';
+}
+function cqOpenRetiroSocios(tipo,id){
+  if(!cqRetiroCuentaValida(tipo)||cqRetiroGuardando)return;
+  var m=id==null?null:cqRetiroMovimiento(tipo,id);
+  if(id!=null&&!m){toast('No se encontró el movimiento original de custodia');return;}
+  cqRetiroTipo=tipo;cqRetiroEditId=m?m.id:null;
+  document.getElementById('rs-ttl').textContent=(m?'Editar fondos en custodia':'Fondos en custodia')+' · '+labelFondo(tipo);
+  document.getElementById('rs-payer-chips').innerHTML=SOCIOS.map(function(s){
+    return '<button type="button" class="payer-chip'+(m&&m.retiroSocio===s?' active':'')+'" data-s="'+s+'" onclick="selectPayer(this);cqRetiroPreview()">'+s+'</button>';
+  }).join('');
+  document.getElementById('rs-monto').value=m?m.monto:'';
+  document.getElementById('rs-fecha').value=m?m.fecha:todayISO();
+  document.getElementById('rs-save').textContent=m?'Guardar cambios':'Confirmar custodia';
+  cqRetiroPreview();
+  openModal('modal-retiro-socios');
+}
+function cqEditarRetiroDesdeDeuda(g){
+  return cqOpenRetiroSocios(g.retiroCuenta,g.retiroOrigenId);
+}
+function cqRetiroDeudaVinculada(tipo,id){
+  return (DB.deudaUsd||[]).find(function(g){return g.tipo==='retiro_socio'&&g.retiroCuenta===tipo&&String(g.retiroOrigenId)===String(id);});
+}
+async function cqGuardarRetiroSocios(){
+  if(cqRetiroGuardando||!asegurarUsuarioElegido()||!cqRetiroCuentaValida(cqRetiroTipo))return;
+  var socio=cqRetiroSocioElegido(), monto=Number(document.getElementById('rs-monto').value);
+  var fecha=document.getElementById('rs-fecha').value;
+  if(!socio){alert('Seleccioná el socio que recibe los fondos en custodia');return;}
+  if(!Number.isFinite(monto)||monto<=0||!Number.isSafeInteger(Math.round(monto*100))||Math.abs(monto-Math.round(monto*100)/100)>0.0000001){alert('Ingresá un monto válido con hasta dos decimales');return;}
+  if(!fecha){alert('Seleccioná una fecha');return;}
+  var tipo=cqRetiroTipo, cfg=fondoConfig(tipo), edit=cqRetiroEditId!=null;
+  var anterior=edit?cqRetiroMovimiento(tipo,cqRetiroEditId):null;
+  if(edit&&!anterior){alert('El movimiento de custodia ya no está disponible');return;}
+  var origenId=anterior?anterior.id:cqNuevoMovimientoId(), anteriorDeuda=cqRetiroDeudaVinculada(tipo,origenId);
+  var ahora=new Date().toISOString();
+  var otro=SOCIOS.find(function(s){return s!==socio;});
+  var salida=Object.assign({},anterior||{id:origenId,creadoPor:CURRENT_USER,creadoAt:ahora},{
+    tipo:'gasto',monto:monto,desc:'Fondos en custodia · '+socio,fecha:fecha,retiroSocios:true,retiroSocio:socio
+  },edit?{updatedPor:CURRENT_USER,updatedAt:ahora}:{});
+  var deuda=Object.assign({},anteriorDeuda||{id:cqNuevoMovimientoId(),creadoPor:CURRENT_USER,creadoAt:ahora},{
+    tipo:'retiro_socio',monto:cqRetiroMitad(monto),desc:'Fondos en custodia · '+labelFondo(tipo),fecha:fecha,pagador:socio,
+    retiroCuenta:tipo,retiroOrigenId:origenId
+  },edit?{updatedPor:CURRENT_USER,updatedAt:ahora}:{});
+  cqRetiroGuardando=true;
+  try{
+    DB[cfg.movs]=(DB[cfg.movs]||[]).filter(function(m){return String(m.id)!==String(origenId);});
+    DB[cfg.movs].push(salida);
+    DB.deudaUsd=(DB.deudaUsd||[]).filter(function(g){return !(g.tipo==='retiro_socio'&&g.retiroCuenta===tipo&&String(g.retiroOrigenId)===String(origenId));});
+    DB.deudaUsd.push(deuda);
+    persist((edit?'Se modificó':'Se registró')+' fondos en custodia de '+socio+' por '+fmtU(monto)+' en '+labelFondo(tipo)+' · '+fmtU(deuda.monto)+' a favor de '+otro);
+    closeModal('modal-retiro-socios');cqRetiroEditId=null;
+    renderCurrent();
+    toast(edit?'✓ Custodia y deuda actualizadas':'✓ Custodia y deuda registradas');
+  }finally{cqRetiroGuardando=false;}
+}
+async function cqBorrarRetiroSocios(tipo,id){
+  if(cqCajaBorradoEnCurso)return;
+  var m=cqRetiroMovimiento(tipo,id);
+  if(!m){toast('No se encontró el movimiento original de custodia');return;}
+  if(!confirm('¿Eliminar los fondos en custodia de '+m.retiroSocio+' por '+fmtU(m.monto)+'?\n\nTambién se eliminará la deuda vinculada de '+fmtU(cqRetiroMitad(m.monto))+'.'))return;
+  if(!cqCajaMostrarEliminando())return;
+  try{
+    var cfg=fondoConfig(tipo);
+    DB[cfg.movs]=(DB[cfg.movs]||[]).filter(function(x){return String(x.id)!==String(id);});
+    DB.deudaUsd=(DB.deudaUsd||[]).filter(function(g){return !(g.tipo==='retiro_socio'&&g.retiroCuenta===tipo&&String(g.retiroOrigenId)===String(id));});
+    persist('Se eliminaron fondos en custodia en '+labelFondo(tipo)+' y su deuda vinculada');
+    renderCurrent();
+    toast('✓ Custodia y deuda eliminadas');
+  }finally{cqCajaOcultarEliminando();}
+}
+
 // MODAL CLOSE ON BG CLICK
 // ═══════════════════════════════════════════
 document.querySelectorAll('.modal-bg').forEach(function(m){
@@ -7157,9 +7830,8 @@ document.querySelectorAll('.modal-bg').forEach(function(m){
 // ═══════════════════════════════════════════
 // INIT
 // ═══════════════════════════════════════════
+// La primera vista se pinta al validar el acceso, no detrás de la pantalla de ingreso.
 actualizarBotonUsuario();
-showTab('deuda-pesos');
-// El acceso de usuario se resuelve desde la pantalla de ingreso.
 </script>
 
 <script id="cq-sync-dot-script">
@@ -7316,215 +7988,7 @@ showTab('deuda-pesos');
 </script>
 
 
-<script type="module" id="cq-caja-gerencia-auth">
-import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import {
-  getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
-  setPersistence, browserLocalPersistence
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
-const cfg={
-  apiKey:"AIzaSyAf7vM8Og4jSe7QGHQUK-afvuXka9MCKU8",
-  authDomain:"cq-mano-de-obra.firebaseapp.com",
-  projectId:"cq-mano-de-obra",
-  storageBucket:"cq-mano-de-obra.firebasestorage.app",
-  messagingSenderId:"502127540211",
-  appId:"1:502127540211:web:8daefc75bdaafad412c486"
-};
-
-const app=getApps().length?getApp():initializeApp(cfg);
-const auth=getAuth(app);
-const db=getFirestore(app);
-
-const CACHE_KEY="cq_auth_profile_1h_caja_gerencia";
-const TTL=60*60*1000;
-
-const userMap={
-  "emilio@cqgerencia.com":"emilio",
-  "juan@cqgerencia.com":"juan",
-  "eugenia@cqoperaciones.com":"eugenia",
-  "hebe@cqoperaciones.com":"hebe",
-  "maximiliano@cqoperaciones.com":"maximiliano"
-};
-
-const guard=document.getElementById("cqGerenciaGuard");
-const checking=document.getElementById("cqAuthChecking");
-const login=document.getElementById("cqAuthLogin");
-const denied=document.getElementById("cqAuthDenied");
-const deniedMsg=document.getElementById("cqAuthDeniedMsg");
-const form=document.getElementById("cqAuthForm");
-const emailInput=document.getElementById("cqAuthEmail");
-const passInput=document.getElementById("cqAuthPassword");
-const msg=document.getElementById("cqAuthMsg");
-const changeUser=document.getElementById("cqAuthChangeUser");
-
-function show(which){
-  checking.style.display=which==="checking"?"block":"none";
-  login.style.display=which==="login"?"block":"none";
-  denied.style.display=which==="denied"?"block":"none";
-}
-function readCache(){
-  try{
-    const c=JSON.parse(localStorage.getItem(CACHE_KEY)||"null");
-    if(!c)return null;
-    const age=Date.now()-(Number(c.validadoEn)||0);
-    if(age<0||age>TTL)return null;
-    return c;
-  }catch(e){return null}
-}
-function saveCache(profile,email){
-  try{
-    localStorage.setItem(CACHE_KEY,JSON.stringify({
-      ...profile,email:String(email||profile.email||"").toLowerCase(),validadoEn:Date.now()
-    }));
-  }catch(e){}
-}
-function clearCache(){
-  try{localStorage.removeItem(CACHE_KEY)}catch(e){}
-}
-function expose(profile){
-  window._cqAuthProfile=profile;
-  window._cqUsuarioActual=profile.nombre||profile.id||"Gerencia";
-  var nombre=String(window._cqUsuarioActual||"").trim();
-  var socio=SOCIOS.find(function(x){return x.toLowerCase()===nombre.toLowerCase();});
-  if(socio){
-    CURRENT_USER=socio;
-    try{localStorage.setItem(USER_KEY,socio)}catch(e){}
-    SESSION_NEW_CUTOFF=localStorage.getItem('cq_caja_ultimo_visto_'+CURRENT_USER)||'1970-01-01T00:00:00.000Z';
-    actualizarBotonUsuario();
-  }
-  try{localStorage.setItem("cq_usuario_actual",window._cqUsuarioActual)}catch(e){}
-  guard.classList.add("cq-ok");
-}
-function deny(text){
-  clearCache();
-  deniedMsg.textContent=text||"Tu usuario no tiene permiso para ingresar a Caja Gerencia.";
-  guard.classList.remove("cq-ok");
-  show("denied");
-}
-function authErrorText(e){
-  const c=String(e&&e.code||"");
-  if(c.includes("invalid-credential")||c.includes("wrong-password")||c.includes("user-not-found")) return "Email o contraseña incorrectos.";
-  if(c.includes("too-many-requests")) return "Demasiados intentos. Probá nuevamente más tarde.";
-  if(c.includes("network-request-failed")) return "No se pudo conectar con Firebase.";
-  if(c.includes("unauthorized-domain")) return "Este dominio todavía no está autorizado en Firebase Authentication.";
-  return "No se pudo iniciar sesión.";
-}
-
-async function verifyUser(user){
-  if(!user){guard.classList.remove("cq-ok");show("login");return}
-
-  const email=String(user.email||"").toLowerCase();
-  const key=userMap[email];
-  if(!key){deny("Este usuario no está habilitado para CQ Desarrollos.");return}
-
-  // Acceso instantáneo cuando ya fue validado recientemente.
-  const cached=readCache();
-  if(cached && String(cached.email||"").toLowerCase()===email){
-    const mods=Array.isArray(cached.modulos)?cached.modulos:[];
-    if(mods.includes("gerencia")){
-      expose(cached);
-      // Ahora que Firebase Auth ya validó al usuario, reintentar la carga de Caja.
-      // La carga inicial puede haber ocurrido antes del login y haber quedado en "Sin conexión".
-      if(typeof window.loadFromFirebase==="function"){
-        setTimeout(()=>window.loadFromFirebase(),0);
-      }
-      // Revalidación silenciosa: no demora la apertura.
-      getDoc(doc(db,"cq_operaciones_usuarios",key)).then(snap=>{
-        if(!snap.exists()){deny("El usuario ya no tiene una configuración de acceso válida.");return}
-        const d=snap.data()||{};
-        const ms=Array.isArray(d.modulos)?d.modulos:[];
-        if(String(d.email||"").toLowerCase()!==email || !ms.includes("gerencia")){
-          deny("Tu usuario ya no tiene permiso de Gerencia.");
-          signOut(auth).catch(()=>{});
-          return;
-        }
-        saveCache(d,email);
-      }).catch(()=>{});
-      return;
-    }
-  }
-
-  show("checking");
-  try{
-    const snap=await getDoc(doc(db,"cq_operaciones_usuarios",key));
-    if(!snap.exists()){deny("No se encontró la configuración de permisos del usuario.");return}
-    const d=snap.data()||{};
-    const mods=Array.isArray(d.modulos)?d.modulos:[];
-    if(String(d.email||"").toLowerCase()!==email){
-      deny("La identidad del usuario no coincide con su configuración.");
-      return;
-    }
-    if(!mods.includes("gerencia")){
-      deny("Este usuario no tiene permiso de Gerencia.");
-      return;
-    }
-    saveCache(d,email);
-    expose(d);
-    // Ahora que Firebase Auth ya validó al usuario, reintentar la carga de Caja.
-    // La carga inicial puede haber ocurrido antes del login y haber quedado en "Sin conexión".
-    if(typeof window.loadFromFirebase==="function"){
-      setTimeout(()=>window.loadFromFirebase(),0);
-    }
-  }catch(e){
-    console.warn("Caja Gerencia auth:",e);
-    guard.classList.remove("cq-ok");
-    show("login");
-    msg.textContent="No se pudo verificar el acceso. Revisá la conexión.";
-  }
-}
-
-try{await setPersistence(auth,browserLocalPersistence)}catch(e){}
-onAuthStateChanged(auth,verifyUser);
-
-let cqLoginEnCurso=false;
-async function cqIntentarLogin(){
-  // IMPORTANTE: el login solo se ejecuta al enviar el formulario.
-  // No se dispara mientras el usuario escribe ni por autocompletado.
-  if(cqLoginEnCurso)return;
-  const email=String(emailInput.value||"").trim();
-  const password=String(passInput.value||"");
-  if(!email||!password)return;
-  cqLoginEnCurso=true;
-  msg.textContent="";
-  const btn=form.querySelector("button");
-  btn.disabled=true; btn.textContent="Ingresando…";
-  try{
-    clearCache();
-    await signInWithEmailAndPassword(auth,email,password);
-  }catch(e){
-    msg.textContent=authErrorText(e);
-  }finally{
-    btn.disabled=false; btn.textContent="Ingresar";
-    cqLoginEnCurso=false;
-  }
-}
-
-form.addEventListener("submit",async ev=>{
-  ev.preventDefault();
-  await cqIntentarLogin();
-});
-
-window.cqCerrarSesion=async function(){
-  clearCache();
-  try{localStorage.removeItem("cq_usuario_actual")}catch(e){}
-  try{await signOut(auth)}catch(e){}
-  passInput.value="";
-  emailInput.value="";
-  guard.classList.remove("cq-ok");
-  show("login");
-  setTimeout(()=>emailInput.focus(),50);
-};
-
-changeUser.addEventListener("click",async()=>{
-  clearCache();
-  try{await signOut(auth)}catch(e){}
-  passInput.value="";
-  show("login");
-  setTimeout(()=>emailInput.focus(),50);
-});
-</script>
 
 
 <div id="cq-rep-multi-overlay" class="cq-rep-mf-overlay" style="display:none" onclick="cqRepOverlayClick(event)">
@@ -8078,7 +8542,7 @@ function cqReporteEditar(boton){
 
   function cqCajaPanolPreview(prefix){
     var el=document.getElementById(prefix+'-panol-price-preview');if(!el)return;
-    var qty=panolQty(prefix),monto=Number((document.getElementById(prefix+'-monto')||{}).value)||0;
+    var qty=panolQty(prefix),monto=cqImpMonto(prefix);
     if(panolSinPrecio(prefix)){el.textContent='Precio en Pañol: $0 · el costo se registra ahora en Gastos.';return;}
     var pu=qty>0?monto/qty:0;
     el.textContent=qty>0&&monto>0?('Precio unitario en Pañol: '+fmtP(pu)+' · total '+fmtP(monto)):'Precio unitario: se calcula como monto ÷ cantidad.';
@@ -8261,7 +8725,7 @@ function cqReporteEditar(boton){
   async function upsertEntradaPanolCaja(mov){
     if(!mov||!mov.panolAgregar)throw new Error('Movimiento sin destino Pañol');
     var p=mov.panolProducto||{},qty=Number(mov.panolCantidad)||0;if(!(qty>0))throw new Error('Cantidad inválida para Pañol');if(!p.name)throw new Error('Material de Pañol no definido');
-    var sin=mov.panolSinPrecio===true,precio=sin?0:(Number(mov.monto)||0)/qty;if(!sin&&!(precio>0))throw new Error('No se pudo calcular el precio unitario para Pañol');
+    var sin=mov.panolSinPrecio===true,precio=sin?0:(Number(mov.usdPurpose==='imputacion'?mov.totalPesos:mov.monto)||0)/qty;if(!sin&&!(precio>0))throw new Error('No se pudo calcular el precio unitario para Pañol');
     var tc=precio>0?(Number(mov.tc)||Number(getLastTC())||0):null;if(!(tc>0))tc=null;
     var f=window._cqFirebase,ref=f.doc(f.db,'panol','stock_v1'),eid=panolEntradaId(mov.id),rubro=String(p.category||'VARIOS').trim()||'VARIOS',codigo=String(p.code||'').trim(),nombre=String(p.name||'').trim();
     await f.runTransaction(f.db,async function(tx){
@@ -8320,7 +8784,7 @@ function cqReporteEditar(boton){
   if(typeof _eliminarMaterialesBase==='function')window.cqEliminarVinculosMateriales=async function(mov){var ok=await _eliminarMaterialesBase(mov);if(!ok)return false;return await eliminarPanol(mov);};
 
   async function verificarPanol(){
-    if(cqPanolVerificando||!window._cqFirebase||typeof cqMovimientosCajaPesos!=='function')return;cqPanolVerificando=true;
+    if(cqPanolVerificando||!window._cqFirebase||!cqCajaRemoteLoaded||typeof cqMovimientosCajaPesos!=='function')return;cqPanolVerificando=true;
     try{
       var f=window._cqFirebase,s=await f.getDoc(f.doc(f.db,'panol','stock_v1')),presentes=new Set();
       if(s.exists())(Array.isArray((s.data()||{}).movimientos)?s.data().movimientos:[]).forEach(function(x){if(x&&x.tipo==='entrada'&&x.cajaGerenciaEntradaId)presentes.add(String(x.cajaGerenciaEntradaId));});
@@ -8331,7 +8795,7 @@ function cqReporteEditar(boton){
   window.cqVerificarSincronizacionesPanolCaja=verificarPanol;
   window.addEventListener('focus',function(){setTimeout(verificarPanol,550);});
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')setTimeout(verificarPanol,550);});
-  setTimeout(verificarPanol,2100);
+  document.addEventListener('cq-caja-remote-ready',function(){setTimeout(verificarPanol,5000);});
 })();
 </script>
 
@@ -8451,13 +8915,17 @@ function cqReporteEditar(boton){
 
   var cqRepairRunning=false;
   async function cqRepararPendientesGastosCaja(){
-    if(cqRepairRunning||!window._cqFirebaseReady||!window._cqFirebase)return;
+    if(cqRepairRunning||!window._cqFirebaseReady||!window._cqFirebase||!cqCajaRemoteLoaded)return;
     cqRepairRunning=true;
     try{
       // CQ v4 — NO recorrer los cientos de movimientos verdes.
       // Procesar exclusivamente rojos/pendientes, empezando por el más nuevo.
       var movs=cqMovimientosCajaPesos().filter(function(m){
         if(!m||m.imputacionPendienteGastos===false)return false;
+        if(m.pagoImputadoOrigenId){
+          var origen=cqBuscarOrigenCambio(m.pagoImputadoOrigenId),par=cqPagoImputadoPartidas(m.pagoImputadoOrigenId);
+          if(!origen||!par.ingreso||!par.gasto||par.ingreso.monto!==par.gasto.monto||par.gasto.monto!==origen.mov.totalPesos)return false;
+        }
         if(!Array.isArray(m.imputaciones)||!m.imputaciones.length)return false;
         return m.gastosSyncEstado!=='ok' && m.gastosSyncEstado!=='no';
       }).sort(function(a,b){
@@ -8496,10 +8964,8 @@ function cqReporteEditar(boton){
     return cqRepararPendientesGastosCaja();
   };
 
-  // También reparar al abrir/refrescar, incluso si el timeout de la versión anterior
-  // quedó apuntando a la función vieja.
-  setTimeout(cqRepararPendientesGastosCaja,700);
-  setTimeout(cqRepararPendientesGastosCaja,2400);
+  // Reparar una vez confirmada la Caja remota, sin competir con Auth.
+  document.addEventListener('cq-caja-remote-ready',function(){setTimeout(cqRepararPendientesGastosCaja,2400);});
   window.addEventListener('focus',function(){setTimeout(cqRepararPendientesGastosCaja,250);});
   document.addEventListener('visibilitychange',function(){
     if(document.visibilityState==='visible')setTimeout(cqRepararPendientesGastosCaja,250);
