@@ -2416,14 +2416,14 @@ body{overflow-x:hidden!important}
 <!-- MODAL: retiro de socios en USD -->
 <div class="modal-bg" id="modal-retiro-socios">
   <div class="modal">
-    <div class="modal-hd"><span class="modal-ttl" id="rs-ttl">Fondos en custodia</span><button class="modal-x" onclick="closeModal('modal-retiro-socios')">×</button></div>
+    <div class="modal-hd"><span class="modal-ttl" id="rs-ttl">Disposición de fondos</span><button class="modal-x" onclick="closeModal('modal-retiro-socios')">×</button></div>
     <div class="mbody">
-      <div class="fld"><label>¿Qué socio recibe los fondos en custodia?</label><div class="payer-chips" id="rs-payer-chips"></div></div>
-      <div class="fld"><label>Monto en custodia u$s</label><input type="number" id="rs-monto" min="0.01" step="0.01" placeholder="0" oninput="cqRetiroPreview()"></div>
+      <div class="fld"><label>¿Qué socio recibe los fondos?</label><div class="payer-chips" id="rs-payer-chips"></div></div>
+      <div class="fld"><label>Monto de la disposición u$s</label><input type="number" id="rs-monto" min="0.01" step="0.01" placeholder="0" oninput="cqRetiroPreview()"></div>
       <div class="fld"><label>Fecha</label><input type="date" id="rs-fecha"></div>
       <div class="cq-ing-note" id="rs-preview" style="display:block;padding:12px;background:#EFF7F2;border-radius:8px;line-height:1.5">Los fondos siguen siendo de la empresa. Se descuentan de la cuenta y el 50% se registra a favor del otro socio en Deuda u$s.</div>
     </div>
-    <div class="mfooter"><button class="btn btn-s btn-sm" onclick="closeModal('modal-retiro-socios')">Cancelar</button><button class="btn btn-p btn-sm" id="rs-save" onclick="cqGuardarRetiroSocios()">Confirmar custodia</button></div>
+    <div class="mfooter"><button class="btn btn-s btn-sm" onclick="closeModal('modal-retiro-socios')">Cancelar</button><button class="btn btn-p btn-sm" id="rs-save" onclick="cqGuardarRetiroSocios()">Confirmar disposición</button></div>
   </div>
 </div>
 
@@ -2741,7 +2741,7 @@ body{overflow-x:hidden!important}
     <div class="cq-account-actions cq-account-actions-usd">
       <button type="button" class="btn cq-account-action" style="--cq-action-color:#7B3FA0;--cq-action-tint:#EADCF3" onclick="openGastoFondo('fondo-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 16l8-8 M10 8h6v6"/></svg><span>Gasto</span></button>
       <button type="button" class="btn btn-s cq-account-action cq-account-action-ingreso" onclick="openIngreso('fondo-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 8l-8 8 M8 10v6h6"/></svg><span>Ingreso</span></button>
-      <button type="button" class="btn btn-s cq-account-action cq-account-action-custodia" onclick="cqOpenRetiroSocios('fondo-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2l9 4v6c0 5-4 8-9 10-5-2-9-5-9-10V6l9-4z"/><path d="m8 12 3 3 5-6"/></svg><span>Fondos en<br>custodia</span></button>
+      <button type="button" class="btn btn-s cq-account-action cq-account-action-custodia" onclick="cqOpenRetiroSocios('fondo-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2l9 4v6c0 5-4 8-9 10-5-2-9-5-9-10V6l9-4z"/><path d="m8 12 3 3 5-6"/></svg><span>Disposición<br>de fondos</span></button>
     </div>
     <div class="sec-ttl">Movimientos</div>
     <div id="lista-fondo-usd"></div>
@@ -2764,7 +2764,7 @@ body{overflow-x:hidden!important}
     <div class="cq-account-actions cq-account-actions-usd">
       <button type="button" class="btn cq-account-action" style="--cq-action-color:#2B5EA7;--cq-action-tint:#EBF0FA" onclick="openGastoFondo('santander-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 16l8-8 M10 8h6v6"/></svg><span>Gasto</span></button>
       <button type="button" class="btn btn-s cq-account-action cq-account-action-ingreso" onclick="openIngreso('santander-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 8l-8 8 M8 10v6h6"/></svg><span>Ingreso</span></button>
-      <button type="button" class="btn btn-s cq-account-action cq-account-action-custodia" onclick="cqOpenRetiroSocios('santander-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2l9 4v6c0 5-4 8-9 10-5-2-9-5-9-10V6l9-4z"/><path d="m8 12 3 3 5-6"/></svg><span>Fondos en<br>custodia</span></button>
+      <button type="button" class="btn btn-s cq-account-action cq-account-action-custodia" onclick="cqOpenRetiroSocios('santander-usd')"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2l9 4v6c0 5-4 8-9 10-5-2-9-5-9-10V6l9-4z"/><path d="m8 12 3 3 5-6"/></svg><span>Disposición<br>de fondos</span></button>
     </div>
     <div class="sec-ttl">Movimientos</div>
     <div id="lista-santander-usd"></div>
@@ -3113,7 +3113,7 @@ function renderActividad(){
   var list=(DB.activity||[]).slice(0,30);
   if(!list.length){el.innerHTML='<div class="empty">Sin actividad reciente</div>';return;}
   el.innerHTML=list.map(function(a){
-    return '<div class="activity-feed-row"><div class="activity-feed-txt">'+escapeHTML(a.text||'Movimiento')+'</div><div class="activity-feed-date">'+formatDateTime(a.at)+'</div></div>';
+    return '<div class="activity-feed-row"><div class="activity-feed-txt">'+escapeHTML(cqTextoDisposicionFondos(a.text)||'Movimiento')+'</div><div class="activity-feed-date">'+formatDateTime(a.at)+'</div></div>';
   }).join('');
 }
 function persist(activityText){
@@ -3552,14 +3552,24 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 // ═══════════════════════════════════════════
 // HISTORIAL DE DESCRIPCIONES (autocompletar)
 // ═══════════════════════════════════════════
+function cqTextoDisposicionFondos(texto){
+  return String(texto||'')
+    .replace(/Se (modificó|registró) fondos en custodia/gi,'Se $1 la disposición de fondos')
+    .replace(/Se eliminaron fondos en custodia/gi,'Se eliminó la disposición de fondos')
+    .replace(/fondos en custodia/gi,function(t){return t[0]==='F'?'Disposición de fondos':'disposición de fondos';});
+}
+function cqDescripcionDisposicionFondos(m){
+  var desc=m&&m.desc||'';
+  return m&&(m.retiroSocios===true||m.tipo==='retiro_socio')?cqTextoDisposicionFondos(desc):desc;
+}
 function getDescHistorial(){
   var set={};
-  (DB.deudaPesos||[]).forEach(function(g){if(g.desc)set[g.desc]=true;});
-  (DB.deudaUsd||[]).forEach(function(g){if(g.desc)set[g.desc]=true;});
-  (DB.fondoPesosMovs||[]).forEach(function(m){if(m.desc)set[m.desc]=true;});
-  (DB.fondoUsdMovs||[]).forEach(function(m){if(m.desc)set[m.desc]=true;});
-  (DB.santanderMovs||[]).forEach(function(m){if(m.desc)set[m.desc]=true;});
-  (DB.santanderUsdMovs||[]).forEach(function(m){if(m.desc)set[m.desc]=true;});
+  (DB.deudaPesos||[]).forEach(function(g){if(g.desc)set[cqDescripcionDisposicionFondos(g)]=true;});
+  (DB.deudaUsd||[]).forEach(function(g){if(g.desc)set[cqDescripcionDisposicionFondos(g)]=true;});
+  (DB.fondoPesosMovs||[]).forEach(function(m){if(m.desc)set[cqDescripcionDisposicionFondos(m)]=true;});
+  (DB.fondoUsdMovs||[]).forEach(function(m){if(m.desc)set[cqDescripcionDisposicionFondos(m)]=true;});
+  (DB.santanderMovs||[]).forEach(function(m){if(m.desc)set[cqDescripcionDisposicionFondos(m)]=true;});
+  (DB.santanderUsdMovs||[]).forEach(function(m){if(m.desc)set[cqDescripcionDisposicionFondos(m)]=true;});
   return Object.keys(set).sort();
 }
 function fillDatalists(){
@@ -3749,7 +3759,7 @@ function reporteMovimientos(){
         obra:obra,obraId:imp?(imp.obraId||''):'',
         rubro:m.imputacionRubroLabel||m.imputacionRubro||'',rubroId:m.imputacionRubro||'',
         subrubro:m.imputacionSubrubroLabel||m.imputacionSubrubro||'',
-        desc:m.desc||'',comentario:m.imputacionComentario||'',
+        desc:cqDescripcionDisposicionFondos(m),comentario:m.imputacionComentario||'',
         // Identificadores de la transferencia Deuda u$s -> Fondo común u$s.
         // Se usan solo para evitar mostrar dos filas de una misma operación en el Reporte.
         aporteFondoUsd:!!(m.aporteFondoUsd||m.usdPurpose==='aporte'),
@@ -4080,8 +4090,8 @@ function renderDeuda(moneda){
     return '<div class="gasto-row'+(anotado?' anotado':'')+(esNuevo?' nuevo':'')+'">'
       +'<div class="gasto-fecha">'+fmtFecha(g.fecha)+'</div>'
       +'<div class="gasto-main">'
-      +'<div class="gasto-desc">'+(isLiq?'✓ Liquidación':(isPP?'↘ '+(g.desc||'Pago parcial'):(moneda==='pesos'?cqCajaTituloMovimiento(g,'Gasto'):(g.desc||'Gasto'))))+badgeNuevo(g)+'</div>'
-      +'<div class="gasto-meta"><span class="gasto-tag" style="background:'+socioColor(moneda,g.pagador)+';color:#fff">'+g.pagador+'</span>'+(isRetiro?'en custodia · deuda a favor de '+SOCIOS.find(function(s){return s!==g.pagador;}):(isLiq?'pagó la diferencia':(isPP?'pago parcial':'pagó')))+(!isRetiro&&g.tc?' · TC '+g.tc:'')+'</div>'
+      +'<div class="gasto-desc">'+(isLiq?'✓ Liquidación':(isPP?'↘ '+(g.desc||'Pago parcial'):(moneda==='pesos'?cqCajaTituloMovimiento(g,'Gasto'):(cqDescripcionDisposicionFondos(g)||'Gasto'))))+badgeNuevo(g)+'</div>'
+      +'<div class="gasto-meta"><span class="gasto-tag" style="background:'+socioColor(moneda,g.pagador)+';color:#fff">'+g.pagador+'</span>'+(isRetiro?'disposición de fondos · deuda a favor de '+SOCIOS.find(function(s){return s!==g.pagador;}):(isLiq?'pagó la diferencia':(isPP?'pago parcial':'pagó')))+(!isRetiro&&g.tc?' · TC '+g.tc:'')+'</div>'
       +(isReal&&moneda==='pesos'?cqCajaDetalleImputacion(g):'')
       +'</div>'
       +'<div class="gasto-val">'+fmtMon(moneda,g.monto)+'</div>'
@@ -4124,11 +4134,11 @@ function cqHistNombreItem(x,key){
     return String(
       x.imputacionSubrubroLabel ||
       x.imputacionSubrubro ||
-      x.desc ||
+      cqDescripcionDisposicionFondos(x) ||
       ''
     ).trim();
   }
-  return String(x.desc||'').trim();
+  return String(cqDescripcionDisposicionFondos(x)||'').trim();
 }
 
 function aplicarHistFiltro(key,items){
@@ -6691,8 +6701,8 @@ function renderFondo(tipo){
     var esNuevo=esNuevoDeOtro(m); if(esNuevo)tieneNuevos=true;
     return '<div class="gasto-row'+(tipo==='santander-usd'?(isIng?' cq-su-ingreso':' cq-su-gasto'):'')+(anotado?' anotado':'')+(esNuevo?' nuevo':'')+'">'
       +'<div class="gasto-fecha">'+fmtFecha(m.fecha)+'</div>'
-      +'<div class="gasto-main"><div class="gasto-desc">'+(isIng?(m.desc||'Ingreso'):((tipo==='fondo-pesos'||tipo==='santander'||m.usdPurpose==='imputacion')?cqCajaTituloMovimiento(cqPagoImputadoDatos(m),m.pagoImputadoViaFondo?'Pago con imputación':'Gasto'):(m.desc||'Gasto')))+badgeNuevo(m)+'</div>'
-      +'<div class="gasto-meta"><span class="gasto-tag" style="background:'+(isIng?'#EBF7F0':gastoTint)+';color:'+(isIng?'#0A6E3A':gastoColor)+'">'+(m.retiroSocios?'CUSTODIA':(isIng?'INGRESO':'GASTO'))+'</span>'+(m.retiroSocios?' · '+m.retiroSocio:(m.tc?' TC '+m.tc:''))+'</div>'
+      +'<div class="gasto-main"><div class="gasto-desc">'+(isIng?(m.desc||'Ingreso'):((tipo==='fondo-pesos'||tipo==='santander'||m.usdPurpose==='imputacion')?cqCajaTituloMovimiento(cqPagoImputadoDatos(m),m.pagoImputadoViaFondo?'Pago con imputación':'Gasto'):(cqDescripcionDisposicionFondos(m)||'Gasto')))+badgeNuevo(m)+'</div>'
+      +'<div class="gasto-meta"><span class="gasto-tag" style="background:'+(isIng?'#EBF7F0':gastoTint)+';color:'+(isIng?'#0A6E3A':gastoColor)+'">'+(m.retiroSocios?'DISPOSICIÓN':(isIng?'INGRESO':'GASTO'))+'</span>'+(m.retiroSocios?' · '+m.retiroSocio:(m.tc?' TC '+m.tc:''))+'</div>'
       +(isIng?cqIngresoDetalleIntegracion(m):((tipo==='fondo-pesos'||tipo==='santander'||m.usdPurpose==='imputacion')?cqCajaDetalleImputacion(m):''))+'</div>'
       +'<div class="gasto-val" style="color:'+(isIng?'#0A6E3A':gastoColor)+'">'+(isIng?'+':'-')+cfg.fmt(m.monto)+'</div>'
       +'<div class="gasto-actions">'
@@ -7755,15 +7765,15 @@ function cqRetiroPreview(){
 function cqOpenRetiroSocios(tipo,id){
   if(!cqRetiroCuentaValida(tipo)||cqRetiroGuardando)return;
   var m=id==null?null:cqRetiroMovimiento(tipo,id);
-  if(id!=null&&!m){toast('No se encontró el movimiento original de custodia');return;}
+  if(id!=null&&!m){toast('No se encontró el movimiento original de disposición de fondos');return;}
   cqRetiroTipo=tipo;cqRetiroEditId=m?m.id:null;
-  document.getElementById('rs-ttl').textContent=(m?'Editar fondos en custodia':'Fondos en custodia')+' · '+labelFondo(tipo);
+  document.getElementById('rs-ttl').textContent=(m?'Editar disposición de fondos':'Disposición de fondos')+' · '+labelFondo(tipo);
   document.getElementById('rs-payer-chips').innerHTML=SOCIOS.map(function(s){
     return '<button type="button" class="payer-chip'+(m&&m.retiroSocio===s?' active':'')+'" data-s="'+s+'" onclick="selectPayer(this);cqRetiroPreview()">'+s+'</button>';
   }).join('');
   document.getElementById('rs-monto').value=m?m.monto:'';
   document.getElementById('rs-fecha').value=m?m.fecha:todayISO();
-  document.getElementById('rs-save').textContent=m?'Guardar cambios':'Confirmar custodia';
+  document.getElementById('rs-save').textContent=m?'Guardar cambios':'Confirmar disposición';
   cqRetiroPreview();
   openModal('modal-retiro-socios');
 }
@@ -7777,20 +7787,20 @@ async function cqGuardarRetiroSocios(){
   if(cqRetiroGuardando||!asegurarUsuarioElegido()||!cqRetiroCuentaValida(cqRetiroTipo))return;
   var socio=cqRetiroSocioElegido(), monto=Number(document.getElementById('rs-monto').value);
   var fecha=document.getElementById('rs-fecha').value;
-  if(!socio){alert('Seleccioná el socio que recibe los fondos en custodia');return;}
+  if(!socio){alert('Seleccioná el socio que recibe los fondos');return;}
   if(!Number.isFinite(monto)||monto<=0||!Number.isSafeInteger(Math.round(monto*100))||Math.abs(monto-Math.round(monto*100)/100)>0.0000001){alert('Ingresá un monto válido con hasta dos decimales');return;}
   if(!fecha){alert('Seleccioná una fecha');return;}
   var tipo=cqRetiroTipo, cfg=fondoConfig(tipo), edit=cqRetiroEditId!=null;
   var anterior=edit?cqRetiroMovimiento(tipo,cqRetiroEditId):null;
-  if(edit&&!anterior){alert('El movimiento de custodia ya no está disponible');return;}
+  if(edit&&!anterior){alert('El movimiento de disposición de fondos ya no está disponible');return;}
   var origenId=anterior?anterior.id:cqNuevoMovimientoId(), anteriorDeuda=cqRetiroDeudaVinculada(tipo,origenId);
   var ahora=new Date().toISOString();
   var otro=SOCIOS.find(function(s){return s!==socio;});
   var salida=Object.assign({},anterior||{id:origenId,creadoPor:CURRENT_USER,creadoAt:ahora},{
-    tipo:'gasto',monto:monto,desc:'Fondos en custodia · '+socio,fecha:fecha,retiroSocios:true,retiroSocio:socio
+    tipo:'gasto',monto:monto,desc:'Disposición de fondos · '+socio,fecha:fecha,retiroSocios:true,retiroSocio:socio
   },edit?{updatedPor:CURRENT_USER,updatedAt:ahora}:{});
   var deuda=Object.assign({},anteriorDeuda||{id:cqNuevoMovimientoId(),creadoPor:CURRENT_USER,creadoAt:ahora},{
-    tipo:'retiro_socio',monto:cqRetiroMitad(monto),desc:'Fondos en custodia · '+labelFondo(tipo),fecha:fecha,pagador:socio,
+    tipo:'retiro_socio',monto:cqRetiroMitad(monto),desc:'Disposición de fondos · '+labelFondo(tipo),fecha:fecha,pagador:socio,
     retiroCuenta:tipo,retiroOrigenId:origenId
   },edit?{updatedPor:CURRENT_USER,updatedAt:ahora}:{});
   cqRetiroGuardando=true;
@@ -7799,25 +7809,25 @@ async function cqGuardarRetiroSocios(){
     DB[cfg.movs].push(salida);
     DB.deudaUsd=(DB.deudaUsd||[]).filter(function(g){return !(g.tipo==='retiro_socio'&&g.retiroCuenta===tipo&&String(g.retiroOrigenId)===String(origenId));});
     DB.deudaUsd.push(deuda);
-    persist((edit?'Se modificó':'Se registró')+' fondos en custodia de '+socio+' por '+fmtU(monto)+' en '+labelFondo(tipo)+' · '+fmtU(deuda.monto)+' a favor de '+otro);
+    persist((edit?'Se modificó':'Se registró')+' la disposición de fondos de '+socio+' por '+fmtU(monto)+' en '+labelFondo(tipo)+' · '+fmtU(deuda.monto)+' a favor de '+otro);
     closeModal('modal-retiro-socios');cqRetiroEditId=null;
     renderCurrent();
-    toast(edit?'✓ Custodia y deuda actualizadas':'✓ Custodia y deuda registradas');
+    toast(edit?'✓ Disposición y deuda actualizadas':'✓ Disposición y deuda registradas');
   }finally{cqRetiroGuardando=false;}
 }
 async function cqBorrarRetiroSocios(tipo,id){
   if(cqCajaBorradoEnCurso)return;
   var m=cqRetiroMovimiento(tipo,id);
-  if(!m){toast('No se encontró el movimiento original de custodia');return;}
-  if(!confirm('¿Eliminar los fondos en custodia de '+m.retiroSocio+' por '+fmtU(m.monto)+'?\n\nTambién se eliminará la deuda vinculada de '+fmtU(cqRetiroMitad(m.monto))+'.'))return;
+  if(!m){toast('No se encontró el movimiento original de disposición de fondos');return;}
+  if(!confirm('¿Eliminar la disposición de fondos de '+m.retiroSocio+' por '+fmtU(m.monto)+'?\n\nTambién se eliminará la deuda vinculada de '+fmtU(cqRetiroMitad(m.monto))+'.'))return;
   if(!cqCajaMostrarEliminando())return;
   try{
     var cfg=fondoConfig(tipo);
     DB[cfg.movs]=(DB[cfg.movs]||[]).filter(function(x){return String(x.id)!==String(id);});
     DB.deudaUsd=(DB.deudaUsd||[]).filter(function(g){return !(g.tipo==='retiro_socio'&&g.retiroCuenta===tipo&&String(g.retiroOrigenId)===String(id));});
-    persist('Se eliminaron fondos en custodia en '+labelFondo(tipo)+' y su deuda vinculada');
+    persist('Se eliminó la disposición de fondos en '+labelFondo(tipo)+' y su deuda vinculada');
     renderCurrent();
-    toast('✓ Custodia y deuda eliminadas');
+    toast('✓ Disposición y deuda eliminadas');
   }finally{cqCajaOcultarEliminando();}
 }
 
