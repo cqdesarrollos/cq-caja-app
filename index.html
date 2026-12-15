@@ -1,3 +1,4 @@
+<!-- CQ 15/12/2026 · Gastos: confirmación servidor en todas las imputaciones y reintentos acotados. -->
 <!-- CQ 13/12/2026 · Arranque: Auth primero, carga de Caja única, tareas auxiliares en segundo plano y Excel bajo demanda. -->
 <!-- CQ 20/11/2026 · Caja→Materiales: prioridad ID exacto frente a huella histórica ambigua -->
 <!-- CQ 20/11/2026 · Restauración explícita por ID en Caja → Materiales. -->
@@ -9003,6 +9004,18 @@ function cqReporteEditar(boton){
   // Cola corta por ID: el botón y la reparación en segundo plano no escriben
   // en paralelo el mismo movimiento dentro de esta sesión.
   var cqGastosEnCurso=new Map();
+  var cqGastosRetryTimers=new Map(),cqGastosRetryCount=new Map();
+  function cqProgramarRetry(id,contexto){
+    if(cqGastosRetryTimers.has(id))return;
+    var n=cqGastosRetryCount.get(id)||0;if(n>=3)return;
+    cqGastosRetryCount.set(id,n+1);
+    cqGastosRetryTimers.set(id,setTimeout(function(){
+      cqGastosRetryTimers.delete(id);
+      var m=cqCajaMovimientoActualPorId(id);
+      if(!window._cqFirebaseReady||!cqCajaRemoteLoaded||!m||m.gastosSyncEstado==='ok'||m.gastosSyncEstado==='no')return;
+      cqSyncMovimientoGastos(m,contexto,null).catch(function(e){console.warn('Caja → Gastos retry',e);});
+    },[2000,5000,12000][n]));
+  }
   cqSyncMovimientoGastos=function(mov,contexto,oldMov){
     if(!mov)return Promise.resolve(false);
     var id=String(mov.id),prev=cqGastosEnCurso.get(id)||Promise.resolve();
@@ -9011,7 +9024,7 @@ function cqReporteEditar(boton){
     });
     cqGastosEnCurso.set(id,tarea);
     function liberar(){if(cqGastosEnCurso.get(id)===tarea)cqGastosEnCurso.delete(id);}
-    tarea.then(liberar,liberar);
+    tarea.then(function(ok){liberar();if(ok){cqGastosRetryCount.delete(id);if(cqGastosRetryTimers.has(id)){clearTimeout(cqGastosRetryTimers.get(id));cqGastosRetryTimers.delete(id);}}},function(){liberar();cqProgramarRetry(id,contexto);});
     return tarea;
   };
 
@@ -9054,7 +9067,7 @@ function cqReporteEditar(boton){
     }
     for(var j=0;j<nuevas.length;j++){
       if(!vigente())return false;
-      await cqUpsertYConfirmarGastoCaja(mov,nuevas[j],contexto||'Caja',retirar.length>0);
+      await cqUpsertYConfirmarGastoCaja(mov,nuevas[j],contexto||'Caja',true);
     }
     for(var k=0;k<retirar.length;k++){
       if(!vigente())return false;
