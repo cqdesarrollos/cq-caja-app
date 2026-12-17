@@ -2253,6 +2253,164 @@ body{overflow-x:hidden!important}
 #view-santander-usd .cq-su-total-ingreso .cq-filter-total-card,
 #view-santander-usd .cq-su-total-ingreso{background:linear-gradient(180deg,#F7FDF8 0,#EFFAF1 100%) !important;border-color:#D7EEDD !important}
 </style>
+<style id="cq-dashboard-v1-style">
+#tab-dashboard{background:#E7EEF5!important;color:#315779!important;border-color:#C8D8E8!important}
+#tab-dashboard.active{background:#D5E5F2!important;color:#254E6C!important;border-color:#97B5CC!important;box-shadow:0 6px 16px rgba(49,87,121,.17)!important}
+#view-dashboard{--dash-ink:#1C3D35;--dash-muted:#677C76;--dash-pos:#197447;--dash-neg:#B44842;font-variant-numeric:tabular-nums}
+#view-dashboard .dash-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 12px}
+#view-dashboard .dash-head h2{font-size:19px;line-height:1.1;color:var(--dash-ink);letter-spacing:-.02em}
+#view-dashboard .dash-head p{margin-top:4px;color:var(--dash-muted);font-size:11px;font-weight:650}
+#view-dashboard .dash-config{border:1px solid #C8D8D0;background:#fff;color:var(--dash-ink);padding:9px 12px;font:inherit;font-size:11px;font-weight:750;border-radius:10px;cursor:pointer;white-space:nowrap}
+#view-dashboard .dash-card{background:#fff;border:1px solid #D9E0DB;border-radius:15px;padding:14px;margin-bottom:10px;box-shadow:0 3px 12px rgba(28,61,53,.04)}
+#view-dashboard .dash-hero{background:linear-gradient(125deg,#E4F1E9,#F7FBF8);border-color:#BFD6C7;padding:18px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+#view-dashboard .dash-hero small,#view-dashboard .dash-kpi small{font-size:11px;font-weight:750;color:#526D62;display:block}
+#view-dashboard .dash-hero strong{color:var(--dash-ink);font-size:clamp(25px,5.4vw,42px);letter-spacing:-.045em;line-height:1.12;display:block;overflow-wrap:anywhere;margin-top:6px}
+#view-dashboard .dash-hero .dash-variation{font-size:12px;font-weight:750;margin-top:8px}
+#view-dashboard .dash-hero .dash-currency{color:#527766;font-size:11px;text-align:right;font-weight:800;flex-shrink:0}
+#view-dashboard .dash-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+#view-dashboard .dash-kpi{background:white;border:1px solid #D9E0DB;border-radius:12px;padding:12px 10px;min-width:0}
+#view-dashboard .dash-kpi strong{display:block;font-size:clamp(12px,2.25vw,20px);line-height:1.2;letter-spacing:-.025em;overflow-wrap:anywhere;margin-top:6px;color:var(--dash-ink)}
+#view-dashboard .dash-pos{color:var(--dash-pos)!important}
+#view-dashboard .dash-neg{color:var(--dash-neg)!important}
+#view-dashboard .dash-section{font-size:14px;color:var(--dash-ink);font-weight:800;line-height:1.25;margin:0 0 8px}
+#view-dashboard .dash-sub{font-size:11px;color:var(--dash-muted);margin:0 0 10px}
+#view-dashboard .dash-chart{width:100%;height:218px;display:block}
+#view-dashboard .dash-filter{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px;margin:10px 0}
+#view-dashboard .dash-filter label{display:block;font-size:10px;color:#526D62;font-weight:750;margin-bottom:4px}
+#view-dashboard .dash-filter select{font:inherit;font-size:12px;font-weight:650;color:var(--dash-ink);width:100%;min-width:0;min-height:35px;border-radius:8px;border:1px solid #D0DBD3;background:#F7F9F7;padding:6px}
+#view-dashboard .dash-period{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 0;border-top:1px solid #E4EAE5;border-bottom:1px solid #E4EAE5}
+#view-dashboard .dash-period small{font-size:10px;color:#677C76;display:block}
+#view-dashboard .dash-period b{font-size:12px;line-height:1.3;display:block;overflow-wrap:anywhere;color:var(--dash-ink);margin-top:3px}
+#view-dashboard .dash-warning{background:#FFF6E5;border:1px solid #ECD5A7;color:#77591D;font-size:11px;border-radius:10px;padding:10px 12px;line-height:1.4;margin-bottom:10px}
+#view-dashboard .dash-list{margin-top:6px}
+#view-dashboard .dash-row{display:grid;grid-template-columns:1fr minmax(100px,auto);gap:8px;align-items:center;padding:11px 0;border-bottom:1px solid #EBEFEC}
+#view-dashboard .dash-row:last-child{border-bottom:0}
+#view-dashboard .dash-desc{font-size:12px;font-weight:750;color:var(--dash-ink);overflow-wrap:anywhere}
+#view-dashboard .dash-meta{font-size:10px;color:var(--dash-muted);margin-top:3px;line-height:1.4;overflow-wrap:anywhere}
+#view-dashboard .dash-amount{text-align:right;font-weight:800;font-size:13px;color:var(--dash-ink)}
+#view-dashboard .dash-amount .dash-meta{font-weight:500}
+#view-dashboard .dash-more{margin:8px auto 0;display:block}
+#view-dashboard .dash-monthly{margin-top:10px;border-top:1px solid #E4EAE5;padding-top:9px}
+#view-dashboard .dash-monthly summary{cursor:pointer;color:var(--dash-ink);font-size:12px;font-weight:750}
+#view-dashboard .dash-monthrow{display:grid;grid-template-columns:.8fr 1fr 1fr 1fr;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid #EBEFEC;font-size:11px}
+#view-dashboard .dash-monthrow span:not(:first-child){text-align:right;overflow-wrap:anywhere}
+#view-dashboard .dash-monthrow.dash-monthheader{color:var(--dash-muted);font-size:10px;font-weight:750}
+#view-dashboard .dash-empty{padding:18px 8px;text-align:center;color:var(--dash-muted);font-size:12px}
+#view-dashboard .dash-foot{font-size:10px;color:var(--dash-muted);line-height:1.4;margin-top:9px}
+@media(max-width:480px){
+  #view-dashboard .dash-head h2{font-size:17px}
+  #view-dashboard .dash-head p{font-size:10px}
+  #view-dashboard .dash-card{padding:11px}
+  #view-dashboard .dash-hero{padding:15px 12px}
+  #view-dashboard .dash-kpi{padding:9px 7px}
+  #view-dashboard .dash-kpi small{font-size:10px}
+  #view-dashboard .dash-kpi strong{font-size:13px}
+  #view-dashboard .dash-chart{height:185px}
+  #view-dashboard .dash-config{padding:8px;font-size:10px}
+  #view-dashboard .dash-row{grid-template-columns:minmax(0,1fr) minmax(95px,auto)}
+  #view-dashboard .dash-amount{font-size:12px}
+  #view-dashboard .dash-monthrow{font-size:10px}
+}
+</style>
+
+<style id="cq-dashboard-executive-v3">
+/* Option C: executive arrangement, preserving the original phone cards. */
+#view-dashboard .dash-summary{min-width:0}
+#view-dashboard .dash-mov-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+#view-dashboard .dash-mov-head .dash-section{margin:0}
+#view-dashboard .dash-filter-toggle{display:none}
+#view-dashboard .dash-flow-head{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+#view-dashboard .dash-flow-head .dash-section{margin-bottom:4px}
+#view-dashboard .dash-flow-head .dash-sub{margin-bottom:0}
+#view-dashboard .dash-flow-legend{display:flex;gap:13px;align-items:center;font-size:11px;color:var(--dash-muted);white-space:nowrap}
+#view-dashboard .dash-flow-legend span{display:inline-flex;align-items:center;gap:5px}
+#view-dashboard .dash-flow-legend i{width:10px;height:10px;border-radius:3px;background:#339663}
+#view-dashboard .dash-flow-legend span:last-child i{background:#C4635B}
+#view-dashboard .dash-flow-chart{width:100%;height:178px;display:block}
+#view-dashboard .dash-start-soon{max-width:650px;margin:10px auto;padding:22px;text-align:center}
+#view-dashboard .dash-start-soon strong{display:block;font-size:28px;color:var(--dash-ink);margin:12px 0}
+@media (min-width:600px){
+  #view-dashboard{max-width:1260px;margin:0 auto}
+  #view-dashboard .dash-head{gap:14px;margin:8px 0 15px}
+  #view-dashboard .dash-head h2{font-size:24px}
+  #view-dashboard .dash-head p{font-size:13px}
+  #view-dashboard .dash-config{min-height:43px;padding:10px 14px;font-size:13px}
+  #view-dashboard .dash-card{padding:16px;border-radius:16px;margin-bottom:12px}
+  #view-dashboard .dash-summary{
+    display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);
+    align-items:center;gap:18px;padding:18px 20px;border-radius:16px;
+    margin-bottom:12px;background:linear-gradient(150deg,#214D40,#183B31);
+    border:1px solid #234D40;box-shadow:0 6px 16px rgba(28,61,53,.11);
+  }
+  /* Dark account summary, without altering the values or their signs. */
+  #view-dashboard .dash-summary .dash-hero{padding:0;border:0;box-shadow:none;background:none;margin:0;display:block}
+  #view-dashboard .dash-summary .dash-currency{display:none}
+  #view-dashboard .dash-summary .dash-hero small{color:#C5DFD1;font-size:14px}
+  #view-dashboard .dash-summary .dash-hero strong{color:#fff!important;font-size:clamp(26px,3.3vw,40px);letter-spacing:-.035em}
+  #view-dashboard .dash-summary .dash-hero .dash-variation{color:#D2E6D9;font-size:13px;line-height:1.4;margin-top:8px}
+  #view-dashboard .dash-summary .dash-hero .dash-variation.dash-neg,#view-dashboard .dash-summary .dash-hero strong.dash-neg{color:#F4BEB8!important}
+  #view-dashboard .dash-summary .dash-hero .dash-variation.dash-pos{color:#B5F0CB!important}
+  #view-dashboard .dash-summary .dash-grid{display:flex;flex-direction:column;gap:0;margin:0;min-width:0}
+  #view-dashboard .dash-summary .dash-kpi{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr);align-items:center;gap:9px;
+    background:transparent;border:none;border-top:1px solid #52776B;border-radius:0;padding:13px 0;min-width:0}
+  #view-dashboard .dash-summary .dash-kpi:first-child{border-top:0}
+  #view-dashboard .dash-summary .dash-kpi:last-child{padding-bottom:0}
+  #view-dashboard .dash-summary .dash-kpi small{color:#D2E5DA;font-size:13px}
+  #view-dashboard .dash-summary .dash-kpi strong{color:#fff;font-size:clamp(14px,1.75vw,21px);text-align:right;margin:0;line-height:1.25}
+  #view-dashboard .dash-summary .dash-kpi strong.dash-pos{color:#B5F0CB!important}
+  #view-dashboard .dash-summary .dash-kpi strong.dash-neg{color:#F4BEB8!important}
+  #view-dashboard .dash-section{font-size:18px;margin-bottom:7px}
+  #view-dashboard .dash-sub{font-size:12px}
+  #view-dashboard .dash-chart{height:245px}
+  #view-dashboard .dash-flow-chart{height:210px}
+  #view-dashboard .dash-flow-legend{font-size:12px}
+  #view-dashboard .dash-filter{gap:9px;margin:10px 0}
+  #view-dashboard .dash-filter label{font-size:12px}
+  #view-dashboard .dash-filter select{font-size:14px;min-height:43px;padding:8px}
+  #view-dashboard .dash-period{gap:9px;padding:12px 0}
+  #view-dashboard .dash-period small{font-size:12px}
+  #view-dashboard .dash-period b{font-size:15px}
+  #view-dashboard .dash-warning{font-size:13px;padding:12px 14px}
+  #view-dashboard .dash-row{grid-template-columns:minmax(0,1fr) minmax(122px,auto);padding:12px 0;gap:11px}
+  #view-dashboard .dash-desc{font-size:14px}
+  #view-dashboard .dash-meta{font-size:12px}
+  #view-dashboard .dash-amount{font-size:16px}
+  #view-dashboard .dash-monthly summary{font-size:14px;min-height:34px;line-height:34px}
+  #view-dashboard .dash-monthrow{font-size:13px;gap:9px;padding:10px 0}
+  #view-dashboard .dash-monthrow.dash-monthheader{font-size:11px}
+  #view-dashboard .dash-empty{font-size:14px}
+  #view-dashboard .dash-foot{font-size:11.5px}
+}
+/* Landscape layout matches C: capital + trend, then flow chart + movements. */
+@media (min-width:960px) and (orientation:landscape){
+  #view-dashboard #cq-dash-content{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2.5fr) minmax(0,4.5fr);gap:12px;align-items:start}
+  #view-dashboard #cq-dash-content > .dash-warning,
+  #view-dashboard #cq-dash-content > .dash-empty,
+  #view-dashboard #cq-dash-content > .dash-start-soon{grid-column:1 / -1;margin-bottom:0;width:100%}
+  #view-dashboard #cq-dash-content > .dash-summary{grid-column:1;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:14px;align-self:stretch;padding:19px 17px;margin:0}
+  #view-dashboard .dash-summary .dash-hero strong{font-size:clamp(25px,2.65vw,33px)}
+  #view-dashboard .dash-summary .dash-hero .dash-variation{font-size:12px}
+  #view-dashboard .dash-summary .dash-kpi:first-child{border-top:1px solid #52776B}
+  #view-dashboard .dash-summary .dash-kpi strong{font-size:clamp(13px,1.4vw,17px)}
+  #view-dashboard .dash-summary .dash-kpi small{font-size:12px}
+  #view-dashboard #cq-dash-content > .dash-evolution{grid-column:2 / 4;margin:0;min-width:0;align-self:stretch}
+  #view-dashboard #cq-dash-content > .dash-flows{grid-column:1 / 3;margin:0;min-width:0}
+  #view-dashboard #cq-dash-content > .dash-movements{grid-column:3;margin:0;min-width:0}
+  #view-dashboard .dash-chart{height:205px}
+  #view-dashboard .dash-flow-chart{height:200px}
+  #view-dashboard .dash-filter-toggle{display:block;min-height:34px;font-size:11.5px;padding:7px 10px}
+  #view-dashboard .dash-filter:not(.is-open){display:none}
+  #view-dashboard .dash-filter select{font-size:12px;min-height:37px;padding:6px}
+  #view-dashboard .dash-period{gap:6px;padding:8px 0}
+  #view-dashboard .dash-period small{font-size:10px}
+  #view-dashboard .dash-period b{font-size:clamp(11px,1.05vw,14px)}
+  #view-dashboard .dash-row{grid-template-columns:minmax(0,1fr) minmax(100px,auto);gap:8px;padding:10px 0}
+  #view-dashboard .dash-desc{font-size:13.5px}
+  #view-dashboard .dash-meta{font-size:11px}
+  #view-dashboard .dash-amount{font-size:14px}
+}
+</style>
+
 </head>
 <body>
 
@@ -2411,6 +2569,18 @@ body{overflow-x:hidden!important}
       </div>
     </div>
     <div class="mfooter"><button class="btn btn-s btn-sm" onclick="closeModal('modal-gasto-deuda')">Cancelar</button><button class="btn btn-p btn-sm" onclick="guardarGastoDeuda()">Guardar</button></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="modal-cq-dashboard-config">
+  <div class="modal">
+    <div class="modal-hd"><span class="modal-ttl">Saldo inicial · Dashboard</span><button type="button" class="modal-x" onclick="closeModal('modal-cq-dashboard-config')">×</button></div>
+    <div class="mbody">
+      <div class="fld"><label for="cq-dash-inicial">Saldo inicial en u$s</label><input type="text" inputmode="decimal" lang="es-AR" data-cq-importe id="cq-dash-inicial" placeholder="Ej. 500.000 o 0"></div>
+      <div class="fld"><label for="cq-dash-fecha">Fecha de inicio</label><input type="date" id="cq-dash-fecha" min="1900-01-01"></div>
+      <div class="cq-ing-note" style="display:block;padding:12px;background:#EFF7F2;border-radius:8px;line-height:1.5">Ingresá el capital al comienzo del día elegido (puede ser 0). Podés elegir el primer día del mes, incluso un mes futuro. Solo se computan los movimientos de esa fecha en adelante. No modifica los saldos de las cuentas.</div>
+    </div>
+    <div class="mfooter"><button type="button" class="btn btn-s btn-sm" onclick="closeModal('modal-cq-dashboard-config')">Cancelar</button><button type="button" class="btn btn-p btn-sm" onclick="cqDashboardGuardarConfig()">Guardar</button></div>
   </div>
 </div>
 
@@ -2692,6 +2862,7 @@ body{overflow-x:hidden!important}
   <button class="tab" data-c="santander" id="tab-santander" onclick="showTab('santander')">Cta. Santander <span class="tab-curr">$</span></button>
   <button class="tab" data-c="santander-usd" id="tab-santander-usd" onclick="showTab('santander-usd')">Cta. Santander <span class="tab-curr">u$s</span></button>
   <button class="tab" data-c="reporte" id="tab-reporte" onclick="showTab('reporte')">📊 Reporte</button>
+  <button class="tab" data-c="dashboard" id="tab-dashboard" onclick="showTab('dashboard')">Dashboard</button>
   <button class="tab" data-c="backups" id="tab-backups" onclick="showTab('backups')">↶ Backups</button>
 </div>
 
@@ -2787,6 +2958,15 @@ body{overflow-x:hidden!important}
       <button class="btn btn-s btn-full" onclick="limpiarReporte()">Limpiar filtros · Todos</button>
     </div>
     <div id="reporte-resumen"></div><div id="reporte-lista"></div>
+  </div>
+
+  <!-- ══════════ DASHBOARD ══════════ -->
+  <div id="view-dashboard" style="display:none">
+    <div class="dash-head">
+      <div><h2>Dashboard financiero</h2><p id="cq-dash-range">Capital de CQ expresado en dólares</p></div>
+      <button type="button" class="dash-config" onclick="cqDashboardAbrirConfig()">⚙ Saldo inicial</button>
+    </div>
+    <div id="cq-dash-content"></div>
   </div>
 
   <!-- ══════════ BACKUPS ══════════ -->
@@ -2914,13 +3094,15 @@ function emptyDB(){
     santanderSaldoInicial:0, santanderMovs:[],
     santanderUsdSaldoInicial:0, santanderUsdMovs:[],
     lastTC:0,
+    dashboardConfig:null,
     activity:[]
   };
 }
 function sanitizeDB(s){
   var base=emptyDB(); s=s||{};
   Object.keys(base).forEach(function(k){
-    if(Array.isArray(base[k])) base[k]=Array.isArray(s[k])?s[k]:[];
+    if(k==='dashboardConfig')base[k]=cqDashboardSanitizeConfig(s[k]);
+    else if(Array.isArray(base[k])) base[k]=Array.isArray(s[k])?s[k]:[];
     else {
       var n=parseFloat(s[k]);
       base[k]=Number.isFinite(n)?n:base[k];
@@ -3026,7 +3208,7 @@ function cqCajaPendienteAplicadoEnRemoto(p,remoto){
       }
     }
   }
-  var scalars=['fondoPesosSaldoInicial','fondoUsdSaldoInicial','santanderSaldoInicial','santanderUsdSaldoInicial','lastTC'];
+  var scalars=['fondoPesosSaldoInicial','fondoUsdSaldoInicial','santanderSaldoInicial','santanderUsdSaldoInicial','lastTC','dashboardConfig'];
   for(var si=0;si<scalars.length;si++){
     var sk=scalars[si];
     if(JSON.stringify(loc[sk])!==JSON.stringify(base[sk])&&JSON.stringify(rem[sk])!==JSON.stringify(loc[sk]))return false;
@@ -3066,7 +3248,7 @@ function cqCajaRebaseLocalSobreRemoto(baseAnterior,localActual,remotoActual){
     out[k]=r;
   });
   // Campos escalares: sólo pisar remoto si fueron cambiados localmente desde la base.
-  ['fondoPesosSaldoInicial','fondoUsdSaldoInicial','santanderSaldoInicial','santanderUsdSaldoInicial','lastTC'].forEach(function(k){
+  ['fondoPesosSaldoInicial','fondoUsdSaldoInicial','santanderSaldoInicial','santanderUsdSaldoInicial','lastTC','dashboardConfig'].forEach(function(k){
     if(JSON.stringify(loc[k])!==JSON.stringify(base[k])) out[k]=loc[k];
   });
   // Actividad: conservar la local más reciente y evitar duplicados simples.
@@ -3255,8 +3437,21 @@ async function cqConfirmarCajaAntesDeIntegrar(movId){
       return (db[e.key]||[]).some(function(x){return String(x&&x.id)===String(e.id);});
     });
   }
+  function contieneVersionConfirmada(db){
+    return !!db&&esperados.length>0&&esperados.every(function(e){
+      return (db[e.key]||[]).some(function(x){
+        return String(x&&x.id)===String(e.id)&&JSON.stringify(x)===JSON.stringify(e.mov);
+      });
+    });
+  }
   var ok=await saveToFirebase();
   if(!ok||!esperados.length)return !!ok;
+
+  // CQ 16/12: runTransaction ya confirmó el commit y guardó una copia
+  // independiente de SU contenido remoto. Si coincide la versión completa,
+  // no repetir la lectura de todo Caja; conservar la recuperación anterior
+  // cuando falta el movimiento o no coincide exactamente.
+  if(contieneVersionConfirmada(cqCajaLastRemoteDB))return true;
 
   // Barrera real: no iniciar Gastos/Materiales/Pañol hasta comprobar que el movimiento
   // existe en el documento REMOTO de Caja. Esto hace que el verde externo nunca sea la
@@ -3648,6 +3843,284 @@ function fillDatalists(){
     if(el) el.innerHTML=opts;
   });
 }
+// CQ 16/12/2026 — Dashboard de capital: lectura exclusiva de Caja Gerencia.
+// No replica movimientos ni consulta los módulos de destino.
+function cqDashboardFechaValida(s){
+  if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s)||s<'1900-01-01')return false;
+  var d=new Date(s+'T00:00:00Z');
+  return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===s;
+}
+function cqDashboardSanitizeConfig(x){
+  if(!x||!cqDashboardFechaValida(x.fecha)||typeof x.saldo!=='number'||!Number.isFinite(x.saldo)||!Number.isSafeInteger(Math.round(x.saldo*100)))return null;
+  return {fecha:x.fecha,saldo:Math.round(x.saldo*100)/100};
+}
+// CQ Dashboard: distinguir disposiciones individuales de retiros reales por ítem.
+function cqDashboardClaseRetiro(texto){
+  var raw=String(texto==null?'':texto).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  var nombre=raw.replace(/[^a-z0-9]+/g,' ').trim();
+  if(/^retiros? (?:de )?socios$/.test(nombre))return 'retiro_socios';
+  if(/^retira (?:juan|emilio)$/.test(nombre))return 'disposicion';
+  // Solo se reconoce el concepto al comienzo cuando lleva una aclaración separada.
+  if(/^retira\s+(?:juan|emilio)\s*(?:[:;·(]|[-–—])\s*.+$/.test(raw))return 'disposicion';
+  return '';
+}
+function cqDashboardEsDisposicionIndividual(m){
+  if(!m)return false;
+  // Si el ítem seleccionado es Retiro socios, su clasificación prevalece sobre las notas.
+  // Los IDs de subrubro suelen estar separados por guiones o underscores.
+  var campos=[m.imputacionSubrubroLabel,m.imputacionSubrubro,m.ingresoGastosSubrubro,m.imputacionRubroLabel,m.imputacionRubro,m.ingresoGastosRubro];
+  for(var i=0;i<campos.length;i++){
+    var clase=cqDashboardClaseRetiro(campos[i]);
+    if(clase)return clase==='disposicion';
+  }
+  // Compatibilidad con movimientos sin imputación: concepto y comentario.
+  var concepto=cqDashboardClaseRetiro(m.desc);
+  if(concepto)return concepto==='disposicion';
+  return cqDashboardClaseRetiro(m.imputacionComentario)==='disposicion';
+}
+function cqDashboardCalcular(db,config,hoy){
+  var cuentas=[
+    ['deudaPesos','Deuda $','ars'],['deudaUsd','Deuda u$s','usd'],
+    ['fondoPesosMovs','Fondo común $','ars'],['fondoUsdMovs','Fondo común u$s','usd'],
+    ['santanderMovs','Santander $','ars'],['santanderUsdMovs','Santander u$s','usd']
+  ];
+  var todos=[],seen=new Set(),porId=new Map(),gastosVinculados=new Map();
+  cuentas.forEach(function(c){
+    (Array.isArray(db[c[0]])?db[c[0]]:[]).forEach(function(m){
+      if(!m||typeof m!=='object')return;
+      var id=m.id==null?'':String(m.id),key=c[0]+'|'+id;
+      if(id&&seen.has(key))return;
+      if(id)seen.add(key);
+      var r={m:m,id:id,cuenta:c[1],moneda:c[2],clave:c[0],
+        fecha:String(m.fecha||'').slice(0,10),tipo:m.tipo||((c[0]==='deudaPesos'||c[0]==='deudaUsd')&&m.pagador?'gasto':''),
+        monto:Number(m.monto),tc:Number(m.tc),socio:String(m.pagador||''),desc:String(m.imputacionComentario||m.desc||m.imputacionSubrubroLabel||m.imputacionSubrubro||'Movimiento')};
+      todos.push(r);
+      if(id&&r.moneda==='usd')porId.set(id,r);
+      if(r.moneda==='ars'&&r.tipo==='gasto'&&m.pagoImputadoOrigenId!=null&&String(m.pagoImputadoOrigenId)){
+        var sid=String(m.pagoImputadoOrigenId);
+        if(!gastosVinculados.has(sid))gastosVinculados.set(sid,[]);
+        gastosVinculados.get(sid).push(r);
+      }
+    });
+  });
+  var elegido=new Map();
+  gastosVinculados.forEach(function(arr,id){
+    var fuente=porId.get(id),esperado=fuente&&fuente.m.pagoImputadoGastoId;
+    elegido.set(id,arr.find(function(r){return esperado!=null&&r.id===String(esperado);})||arr[0]);
+  });
+  var filas=[],ing=0,gastos=0,pendientes=0,excluidos=0;
+  function excluir(r,motivo){r.estado='excluido';r.motivo=motivo;r.centavos=0;excluidos++;}
+  function pendiente(r,motivo){r.estado='pendiente';r.motivo=motivo;r.centavos=0;pendientes++;}
+  todos.forEach(function(r){
+    var m=r.m,marca=m.usdPurpose||'',sid=m.pagoImputadoOrigenId==null?'':String(m.pagoImputadoOrigenId);
+    var fechaOK=cqDashboardFechaValida(r.fecha);
+    if(fechaOK&&(r.fecha<config.fecha||r.fecha>hoy))return;
+    if(r.tipo==='retiro_socio'||m.retiroSocios===true)excluir(r,'Disposición de fondos · sigue siendo capital de CQ');
+    else if(cqDashboardEsDisposicionIndividual(m))excluir(r,'Retira Juan / Retira Emilio · disposición de fondos');
+    else if(r.tipo==='pago_parcial'||r.tipo==='liquidacion')excluir(r,'Compensación de deuda entre socios');
+    else if(m.aporteFondoUsd||m.aporteDesdeDeudaUsd||m.aporteOrigenId||marca==='aporte')excluir(r,'Transferencia Deuda → Fondo común u$s');
+    else if(r.tipo==='ingreso'&&(m.cambioOrigenId||m.cambioMoneda||m.pagoUsdConvertido||sid||marca==='cambio'))excluir(r,'Ingreso interno por conversión o pago vinculado');
+    else if(r.tipo==='gasto'&&r.moneda==='usd'&&(m.cambioMoneda||marca==='cambio'))excluir(r,'Cambio de moneda · no es un gasto');
+    else if(r.tipo==='gasto'&&r.moneda==='usd'&&(m.pagoImputadoViaFondo||gastosVinculados.has(r.id))){
+      var vinc=elegido.get(r.id);
+      if(vinc)excluir(r,'Pago USD con gasto vinculado en pesos');
+      else excluir(r,'Pago USD sin gasto registrado en pesos');
+    }
+    // El capital solo descuenta gastos registrados en ARS, convertidos al TC de la carga.
+    else if(r.tipo==='gasto'&&r.moneda==='usd')excluir(r,'Gasto en dólares · solo se computan gastos en pesos');
+    else if(r.tipo==='gasto'&&r.moneda==='ars'&&sid&&elegido.get(sid)!==r)excluir(r,'Partida vinculada repetida · se cuenta una sola');
+    else if(r.tipo!=='gasto'&&r.tipo!=='ingreso')excluir(r,'Movimiento no computable');
+    else if(!fechaOK)pendiente(r,'Falta una fecha válida');
+    else if(!Number.isFinite(r.monto)||r.monto<=0)pendiente(r,'Importe inválido');
+    else if(r.moneda==='ars'&&(!Number.isFinite(r.tc)||r.tc<=0))pendiente(r,'Falta tipo de cambio del movimiento');
+    else{
+      var usd=r.moneda==='ars'?r.monto/r.tc:r.monto,c=Math.round(usd*100);
+      if(!Number.isSafeInteger(c))pendiente(r,'Importe fuera de rango');
+      else{
+        r.estado='impacto';r.centavos=r.tipo==='ingreso'?c:-c;r.motivo=m.cajaChicaIngreso===true?'Envío a Caja Chica · se cuenta aquí':'';
+        if(r.tipo==='ingreso')ing+=c;else gastos+=c;
+      }
+    }
+    filas.push(r);
+  });
+  filas.sort(function(a,b){return b.fecha.localeCompare(a.fecha)||Number(b.id||0)-Number(a.id||0);});
+  var saldoInicial=Math.round(config.saldo*100),saldo=saldoInicial+ing-gastos;
+  var porMes=new Map();
+  filas.forEach(function(r){
+    if(r.estado!=='impacto')return;
+    var k=r.fecha.slice(0,7),v=porMes.get(k)||{ing:0,gastos:0};
+    if(r.centavos>=0)v.ing+=r.centavos;else v.gastos-=r.centavos;
+    porMes.set(k,v);
+  });
+  var meses=[],acum=saldoInicial,ym=config.fecha.slice(0,7),hasta=hoy.slice(0,7);
+  for(var i=0;ym<=hasta&&i<2500;i++){
+    var x=porMes.get(ym)||{ing:0,gastos:0};
+    acum+=x.ing-x.gastos;meses.push({mes:ym,ing:x.ing,gastos:x.gastos,saldo:acum});
+    var p=ym.split('-').map(Number);p[1]++;
+    if(p[1]>12){p[0]++;p[1]=1;}
+    ym=String(p[0]).padStart(4,'0')+'-'+String(p[1]).padStart(2,'0');
+  }
+  return {filas:filas,ing:ing,gastos:gastos,saldoInicial:saldoInicial,saldo:saldo,pendientes:pendientes,excluidos:excluidos,meses:meses};
+}
+var cqDashboardFiltros={anio:'',mes:'',estado:'impacto',limite:60,detalleMeses:false,filtrosAbiertos:false};
+function cqDashboardAbrirConfig(){
+  if(!cqCajaRemoteLoaded){toast('Esperá a que Caja confirme la conexión con Firebase.');return;}
+  var cfg=DB.dashboardConfig,hoy=cqCajaFechaArgentina();
+  document.getElementById('cq-dash-inicial').value=cfg?cqImporteTexto(cfg.saldo):'0';
+  var fecha=document.getElementById('cq-dash-fecha');fecha.removeAttribute('max');fecha.value=cfg?cfg.fecha:hoy.slice(0,7)+'-01';
+  openModal('modal-cq-dashboard-config');
+}
+function cqDashboardGuardarConfig(){
+  if(!cqCajaRemoteLoaded||!asegurarUsuarioElegido())return;
+  var saldo=cqImporteValor(document.getElementById('cq-dash-inicial'));
+  var fecha=document.getElementById('cq-dash-fecha').value;
+  var cfg=cqDashboardSanitizeConfig({fecha:fecha,saldo:saldo});
+  if(!cfg){alert('Ingresá un saldo válido (puede ser 0) y una fecha de inicio.');return;}
+  if(DB.dashboardConfig&&(cfg.fecha!==DB.dashboardConfig.fecha||cfg.saldo!==DB.dashboardConfig.saldo)&&!confirm('¿Actualizar el capital inicial? Se recalculará todo el Dashboard desde la fecha seleccionada.'))return;
+  if(JSON.stringify(DB.dashboardConfig)===JSON.stringify(cfg)){closeModal('modal-cq-dashboard-config');return;}
+  DB.dashboardConfig=cfg;
+  cqDashboardFiltros={anio:'',mes:'',estado:'impacto',limite:60,detalleMeses:false,filtrosAbiertos:false};
+  persist('Se configuró el saldo inicial del Dashboard: '+fmtU(cfg.saldo)+' · '+fmtFecha(cfg.fecha));
+  closeModal('modal-cq-dashboard-config');renderDashboard();toast('Saldo inicial actualizado · sincronizando');
+}
+function cqDashboardFiltro(k,val){
+  if(!['anio','mes','estado'].includes(k))return;
+  cqDashboardFiltros[k]=val;cqDashboardFiltros.limite=60;
+  if(k==='anio')cqDashboardFiltros.mes='';
+  renderDashboard();
+}
+function cqDashboardMas(){cqDashboardFiltros.limite+=60;renderDashboard();}
+function cqDashUSD(c){return 'u$s '+(c/100).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function cqDashSigno(c){return (c>0?'+ ':c<0?'− ':'')+cqDashUSD(Math.abs(c));}
+function cqDashColor(c){return c<0?'dash-neg':c>0?'dash-pos':'';}
+function cqDashMes(ym){return ym.slice(5,7)+'/'+ym.slice(0,4);}
+function cqDashboardGrafico(canvas,data,inicial){
+  if(!canvas||!data.length)return;
+  var w=canvas.clientWidth,h=canvas.clientHeight;
+  if(w<30||h<30)return;
+  var dpr=Math.min(2,window.devicePixelRatio||1);
+  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+  var ctx=canvas.getContext('2d');if(!ctx)return;ctx.scale(dpr,dpr);
+  var valores=[inicial].concat(data.map(function(m){return m.saldo;})).map(function(c){return c/100;});
+  var lo=Math.min.apply(null,valores),hi=Math.max.apply(null,valores),pad=(hi-lo)*.12||Math.max(100,Math.abs(hi)*.08);
+  lo-=pad;hi+=pad;var l=w<400?61:75,r=14,t=15,b=h-31;
+  var x=function(i){return l+(w-l-r)*i/Math.max(1,valores.length-1);};
+  var y=function(v){return t+(b-t)*(hi-v)/(hi-lo);};
+  var fmt=function(v){var abs=Math.abs(v),div=abs>=1000000?1000000:abs>=1000?1000:1;
+    return (v/div).toLocaleString('es-AR',{maximumFractionDigits:1})+(div===1000000?'M':div===1000?'k':'');};
+  ctx.font='11px Space Grotesk, sans-serif';ctx.textAlign='right';ctx.textBaseline='middle';
+  for(var j=0;j<5;j++){
+    var v=hi-(hi-lo)*j/4,yy=y(v);ctx.strokeStyle='#E7EDE9';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(l,yy);ctx.lineTo(w-r,yy);ctx.stroke();ctx.fillStyle='#6C8177';ctx.fillText(fmt(v),l-8,yy);
+  }
+  var grad=ctx.createLinearGradient(0,t,0,b);grad.addColorStop(0,'rgba(44,132,89,.18)');grad.addColorStop(1,'rgba(44,132,89,.015)');
+  ctx.beginPath();ctx.moveTo(x(0),b);valores.forEach(function(v,i){ctx.lineTo(x(i),y(v));});ctx.lineTo(x(valores.length-1),b);ctx.closePath();ctx.fillStyle=grad;ctx.fill();
+  ctx.beginPath();valores.forEach(function(v,i){if(i===0)ctx.moveTo(x(i),y(v));else ctx.lineTo(x(i),y(v));});ctx.strokeStyle='#287D57';ctx.lineWidth=2.5;ctx.lineJoin='round';ctx.stroke();
+  ctx.fillStyle='#287D57';ctx.beginPath();ctx.arc(x(valores.length-1),y(valores[valores.length-1]),4,0,2*Math.PI);ctx.fill();
+  ctx.textAlign='center';ctx.textBaseline='top';ctx.fillStyle='#667B71';var paso=Math.max(1,Math.ceil(valores.length/(w<400?4:7)));
+  var idxs=[0];for(var i=paso;i<valores.length-1;i+=paso)if(valores.length-1-i>=paso*.6)idxs.push(i);if(valores.length>1)idxs.push(valores.length-1);
+  idxs.forEach(function(i){var label=i===0?'Inicio':cqDashMes(data[i-1].mes);ctx.fillText(label,Math.max(l,Math.min(w-23,x(i))),b+9);});
+}
+function cqDashboardGraficoFlujos(canvas,data){
+  if(!canvas||!data.length)return;
+  var w=canvas.clientWidth,h=canvas.clientHeight;
+  if(!Number.isFinite(w)||!Number.isFinite(h)||w<30||h<30)return;
+  // Last 12 months of the selected period, with the complete figures in Detalle mensual.
+  var meses=data.slice(-12),dpr=Math.min(2,window.devicePixelRatio||1);
+  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+  var ctx=canvas.getContext('2d');if(!ctx)return;ctx.scale(dpr,dpr);
+  var max=meses.reduce(function(a,m){return Math.max(a,m.ing/100,m.gastos/100);},0);
+  var target=max>0?max/4:25,power=Math.pow(10,Math.floor(Math.log10(target))),ratio=target/power;
+  var step=(ratio<=1?1:ratio<=2?2:ratio<=2.5?2.5:ratio<=5?5:10)*power;
+  var ceiling=max>0?Math.ceil(max/step)*step:100;
+  var l=w<400?47:60,r=14,t=14,b=h-29,available=w-l-r;
+  var yy=function(v){return b-(b-t)*(v/ceiling);};
+  var axis=function(v){var d=v>=1000000?1000000:v>=1000?1000:1;return (v/d).toLocaleString('es-AR',{maximumFractionDigits:2})+(d===1000000?'M':d===1000?'k':'');};
+  ctx.font='11px Space Grotesk, sans-serif';ctx.textAlign='right';ctx.textBaseline='middle';ctx.lineWidth=1;
+  var ticks=Math.min(5,Math.round(ceiling/step));
+  for(var i=0;i<=ticks;i++){
+    var v=ceiling*i/ticks,y=yy(v);ctx.fillStyle='#677C76';ctx.fillText(axis(v),l-7,y);
+    ctx.strokeStyle='#E7EDE9';ctx.beginPath();ctx.moveTo(l,y);ctx.lineTo(w-r,y);ctx.stroke();
+  }
+  var group=available/meses.length,bw=Math.min(24,group*.29),labelStep=Math.max(1,Math.ceil(44/group));
+  meses.forEach(function(m,i){
+    var x=l+group*(i+.5);
+    [[m.ing/100,-bw-1,'#339663'],[m.gastos/100,1,'#C4635B']].forEach(function(p){
+      if(p[0]>0){ctx.fillStyle=p[2];var y=yy(p[0]);ctx.fillRect(x+p[1],y,bw,b-y);}
+    });
+    if(i===meses.length-1||(i%labelStep===0&&meses.length-1-i>=labelStep*.75)){
+      ctx.fillStyle='#677C76';ctx.textAlign='center';ctx.textBaseline='top';ctx.fillText(m.mes.slice(5,7)+'/'+m.mes.slice(2,4),x,b+7);
+    }
+  });
+}
+function cqDashboardToggleFiltros(){
+  cqDashboardFiltros.filtrosAbiertos=!cqDashboardFiltros.filtrosAbiertos;
+  var f=document.getElementById('cq-dash-filters'),btn=document.getElementById('cq-dash-filter-toggle');
+  if(f)f.classList.toggle('is-open',cqDashboardFiltros.filtrosAbiertos);
+  if(btn){btn.setAttribute('aria-expanded',String(cqDashboardFiltros.filtrosAbiertos));btn.textContent=(cqDashboardFiltros.filtrosAbiertos?'Ocultar filtros':'Filtros')+((cqDashboardFiltros.anio||cqDashboardFiltros.mes||cqDashboardFiltros.estado!=='impacto')?' •':'');}
+}
+
+function renderDashboard(){
+  var root=document.getElementById('cq-dash-content');if(!root)return;
+  var cfg=DB.dashboardConfig,hoy=cqCajaFechaArgentina(),s=cqDashboardFiltros;
+  var rango=document.getElementById('cq-dash-range');
+  if(!cfg){rango.textContent='Capital de CQ expresado en dólares';
+    root.innerHTML='<div class="dash-card dash-empty"><p style="font-weight:750;color:#1C3D35;margin-bottom:8px">Configurá el saldo inicial</p><p>Elegí el importe en dólares y la fecha desde la que querés controlar el capital.</p><button type="button" class="dash-config" style="margin-top:12px" onclick="cqDashboardAbrirConfig()">Configurar saldo inicial</button></div>';return;}
+  if(cfg.fecha>hoy){
+    rango.textContent='Inicio programado · '+fmtFecha(cfg.fecha);
+    cqDashboardDatosGrafico=null;
+    root.innerHTML='<div class="dash-card dash-start-soon"><div class="dash-section">Inicio programado</div><div class="dash-sub">El Dashboard comenzará el '+escapeHTML(fmtFecha(cfg.fecha))+' con el siguiente saldo inicial:</div><strong>'+escapeHTML(cqDashUSD(Math.round(cfg.saldo*100)))+'</strong><div class="dash-sub">Los movimientos anteriores a esa fecha no se computarán.</div><button type="button" class="dash-config" onclick="cqDashboardAbrirConfig()">Modificar saldo inicial</button></div>';
+    return;
+  }
+  rango.textContent='Desde '+fmtFecha(cfg.fecha)+' hasta '+fmtFecha(hoy);
+  var d=cqDashboardCalcular(DB,cfg,hoy);
+  var delta=d.saldo-d.saldoInicial,variacion=d.saldoInicial>0?(delta/d.saldoInicial*100).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%':'';
+  var avisos='';
+  if(!cqCajaRemoteLoaded)avisos+='<div class="dash-warning">Mostrando datos locales; falta confirmar la conexión con Firebase.</div>';
+  if(d.pendientes)avisos+='<div class="dash-warning"><b>Saldo parcial:</b> '+d.pendientes+' movimiento(s) pendientes de revisar. Usá el filtro Pendientes para identificarlos.</div>';
+  var years=Array.from(new Set(d.meses.map(function(x){return x.mes.slice(0,4);}))).reverse();
+  if(s.anio&&!years.includes(s.anio)){s.anio='';s.mes='';}
+  var meses=d.meses.filter(function(x){return !s.anio||x.mes.slice(0,4)===s.anio;});
+  if(s.mes&&!meses.some(function(x){return x.mes===s.mes;}))s.mes='';
+  var periodoMeses=meses.filter(function(x){return !s.mes||x.mes===s.mes;});
+  var pIng=periodoMeses.reduce(function(a,x){return a+x.ing;},0),pGas=periodoMeses.reduce(function(a,x){return a+x.gastos;},0);
+  var inicioPeriodo=periodoMeses.length?periodoMeses[0].saldo-periodoMeses[0].ing+periodoMeses[0].gastos:d.saldoInicial;
+  function opt(v,label,selected){return '<option value="'+escapeHTML(v)+'"'+(selected?' selected':'')+'>'+escapeHTML(label)+'</option>';}
+  var filas=d.filas.filter(function(r){return (!s.anio||r.fecha.slice(0,4)===s.anio)&&(!s.mes||r.fecha.slice(0,7)===s.mes)&&(s.estado==='todos'||r.estado===s.estado);});
+  if(s.estado==='pendiente')filas=d.filas.filter(function(r){return r.estado==='pendiente'&&(!cqDashboardFechaValida(r.fecha)||((!s.anio||r.fecha.slice(0,4)===s.anio)&&(!s.mes||r.fecha.slice(0,7)===s.mes)));});
+  var html=avisos+'<div class="dash-summary"><div class="dash-card dash-hero"><div><small>'+(d.pendientes?'Saldo calculado (parcial)':'Saldo actual')+'</small><strong class="'+(d.saldo<0?'dash-neg':'')+'">'+cqDashUSD(d.saldo)+'</strong><div class="dash-variation '+cqDashColor(delta)+'">'+cqDashSigno(delta)+(variacion?' · '+escapeHTML(variacion):'')+' desde el inicio</div></div><div class="dash-currency">USD</div></div>'+
+    '<div class="dash-grid"><div class="dash-kpi"><small>Saldo inicial</small><strong>'+cqDashUSD(d.saldoInicial)+'</strong></div><div class="dash-kpi"><small>Ingresos</small><strong class="dash-pos">'+cqDashSigno(d.ing)+'</strong></div><div class="dash-kpi"><small>Gastos</small><strong class="dash-neg">'+cqDashSigno(-d.gastos)+'</strong></div></div></div>'+
+    '<div class="dash-card dash-evolution"><div class="dash-section">Evolución del saldo</div><div class="dash-sub">Saldo acumulado al cierre de cada mes · u$s</div><canvas class="dash-chart" id="cq-dash-chart" role="img" aria-label="Evolución mensual del saldo; consultar detalle mensual para los valores exactos"></canvas>'+
+    '<details class="dash-monthly" '+(s.detalleMeses?'open':'')+' ontoggle="cqDashboardFiltros.detalleMeses=this.open"><summary>Detalle mensual</summary><div class="dash-monthrow dash-monthheader"><span>Mes</span><span>Ingresos USD</span><span>Gastos USD</span><span>Saldo USD</span></div>'+
+    periodoMeses.slice().reverse().map(function(x){return '<div class="dash-monthrow"><span>'+cqDashMes(x.mes)+'</span><span class="dash-pos">'+(x.ing/100).toLocaleString('es-AR',{maximumFractionDigits:2})+'</span><span class="dash-neg">'+(x.gastos/100).toLocaleString('es-AR',{maximumFractionDigits:2})+'</span><span>'+ (x.saldo/100).toLocaleString('es-AR',{maximumFractionDigits:2})+'</span></div>';}).join('')+'</details></div>'+
+    '<div class="dash-card dash-flows"><div class="dash-flow-head"><div><div class="dash-section">Ingresos y gastos por mes</div><div class="dash-sub">'+(periodoMeses.length>12?'Últimos 12 meses del período':'Flujo mensual')+' · u$s</div></div><div class="dash-flow-legend"><span><i></i>Ingresos</span><span><i></i>Gastos</span></div></div><canvas class="dash-flow-chart" id="cq-dash-flow" role="img" aria-label="Ingresos y gastos por mes; los valores exactos están en Detalle mensual"></canvas></div>'+
+    '<div class="dash-card dash-movements"><div class="dash-mov-head"><div class="dash-section">Movimientos</div><button type="button" class="dash-config dash-filter-toggle" id="cq-dash-filter-toggle" aria-controls="cq-dash-filters" aria-expanded="'+(s.filtrosAbiertos?'true':'false')+'" onclick="cqDashboardToggleFiltros()">'+(s.filtrosAbiertos?'Ocultar filtros':'Filtros')+((s.anio||s.mes||s.estado!=='impacto')?' •':'')+'</button></div><div id="cq-dash-filters" class="dash-filter'+(s.filtrosAbiertos?' is-open':'')+'"><div><label for="cq-dash-year">Año</label><select id="cq-dash-year" onchange="cqDashboardFiltro(\'anio\',this.value)">'+opt('','Todos',!s.anio)+years.map(function(y){return opt(y,y,y===s.anio);}).join('')+'</select></div>'+
+    '<div><label for="cq-dash-month">Mes</label><select id="cq-dash-month" onchange="cqDashboardFiltro(\'mes\',this.value)">'+opt('','Todos',!s.mes)+meses.slice().reverse().map(function(x){return opt(x.mes,cqDashMes(x.mes),x.mes===s.mes);}).join('')+'</select></div>'+
+    '<div><label for="cq-dash-state">Mostrar</label><select id="cq-dash-state" onchange="cqDashboardFiltro(\'estado\',this.value)">'+[['impacto','Con impacto'],['excluido','Sin impacto'],['pendiente','Pendientes ('+d.pendientes+')'],['todos','Todos']].map(function(x){return opt(x[0],x[1],x[0]===s.estado);}).join('')+'</select></div></div>'+
+    '<div class="dash-period"><div><small>Ingresos del período</small><b class="dash-pos">'+cqDashSigno(pIng)+'</b></div><div><small>Gastos del período</small><b class="dash-neg">'+cqDashSigno(-pGas)+'</b></div><div><small>Resultado del período</small><b class="'+cqDashColor(pIng-pGas)+'">'+cqDashSigno(pIng-pGas)+'</b></div></div>'+
+    '<div class="dash-foot">'+filas.length+' movimiento(s) · '+d.excluidos+' sin impacto desde el inicio</div><div class="dash-list">'+
+    (filas.length?filas.slice(0,s.limite).map(function(r){
+      var meta=[cqDashboardFechaValida(r.fecha)?fmtFecha(r.fecha):'Sin fecha',r.cuenta,r.socio,r.motivo].filter(Boolean).map(escapeHTML).join(' · ');
+      var original=Number.isFinite(r.monto)?(r.moneda==='ars'?fmtP(r.monto):fmtU(r.monto)):'Importe inválido';
+      var info=r.moneda==='ars'&&r.tc>0?original+' · TC '+fmtN(r.tc,2):original;
+      var monto=r.estado==='impacto'?cqDashSigno(r.centavos):r.estado==='pendiente'?'Pendiente':'Sin impacto';
+      return '<div class="dash-row"><div><div class="dash-desc">'+escapeHTML(r.desc)+'</div><div class="dash-meta">'+meta+'</div></div><div class="dash-amount '+(r.estado==='impacto'?cqDashColor(r.centavos):'')+'">'+escapeHTML(monto)+'<div class="dash-meta">'+escapeHTML(info)+'</div></div></div>';
+    }).join(''):'<div class="dash-empty">No hay movimientos para estos filtros.</div>')+'</div>'+
+    (filas.length>s.limite?'<button type="button" class="dash-config dash-more" onclick="cqDashboardMas()">Ver más movimientos</button>':'')+
+    '<div class="dash-foot">Las conversiones, compensaciones y disposiciones de fondos (Retira Juan y Retira Emilio) no alteran el capital. Solo se descuentan gastos registrados en pesos (incluido Retiro socios), divididos por su tipo de cambio. Los gastos cargados directamente en dólares no se descuentan. Caja Chica se descuenta al entregar fondos en pesos, no nuevamente al gastarlos. El saldo superior siempre corresponde al período completo.</div></div>';
+  root.innerHTML=html;
+  var canvas=document.getElementById('cq-dash-chart');
+  cqDashboardGrafico(canvas,periodoMeses,inicioPeriodo);
+  cqDashboardGraficoFlujos(document.getElementById('cq-dash-flow'),periodoMeses);
+  cqDashboardDatosGrafico={meses:periodoMeses,inicial:inicioPeriodo};
+}
+var cqDashboardDatosGrafico=null,cqDashboardResizeTimer=null;
+window.addEventListener('resize',function(){
+  clearTimeout(cqDashboardResizeTimer);
+  cqDashboardResizeTimer=setTimeout(function(){
+    if(currentTab==='dashboard'&&cqDashboardDatosGrafico){cqDashboardGrafico(document.getElementById('cq-dash-chart'),cqDashboardDatosGrafico.meses,cqDashboardDatosGrafico.inicial);cqDashboardGraficoFlujos(document.getElementById('cq-dash-flow'),cqDashboardDatosGrafico.meses);}
+  },120);
+});
+
 function renderCurrent(){
   actualizarBotonUsuario();
   if(currentTab==='deuda-pesos') renderDeuda('pesos');
@@ -3657,6 +4130,7 @@ function renderCurrent(){
   else if(currentTab==='santander') renderFondo('santander');
   else if(currentTab==='santander-usd') renderFondo('santander-usd');
   else if(currentTab==='reporte') renderReporte();
+  else if(currentTab==='dashboard') renderDashboard();
   else if(currentTab==='backups') cqRenderBackups();
   renderActividad();
 }
@@ -3667,7 +4141,7 @@ function renderCurrent(){
 // ═══════════════════════════════════════════
 function showTab(t){
   currentTab=t;
-  ['deuda-pesos','deuda-usd','fondo-pesos','fondo-usd','santander','santander-usd','reporte','backups'].forEach(function(x){
+  ['deuda-pesos','deuda-usd','fondo-pesos','fondo-usd','santander','santander-usd','reporte','dashboard','backups'].forEach(function(x){
     document.getElementById('view-'+x).style.display=x===t?'block':'none';
     document.getElementById('tab-'+x).classList.toggle('active',x===t);
   });
@@ -3678,6 +4152,7 @@ function showTab(t){
   else if(t==='santander') renderFondo('santander');
   else if(t==='santander-usd') renderFondo('santander-usd');
   else if(t==='reporte') renderReporte();
+  else if(t==='dashboard') renderDashboard();
   else if(t==='backups') cqRenderBackups();
 }
 
@@ -5085,18 +5560,20 @@ async function cqSyncMovimientoMateriales(mov,oldMov){
   if(movActualMat){persist();renderCurrent();}
   // Darle tiempo al listener de Materiales para normalizar cualquier carga histórica
   // y verificar usando identidad lógica (movimiento + obra), no sólo integrationId.
-  setTimeout(cqVerificarSincronizacionesMateriales,700);
+  cqProgramarVerificacionMateriales(700);
 }
 function cqLanzarSyncMaterialesCaja(mov,oldMov){
   if(!mov)return;
   var actual=cqCajaMovimientoActualPorId(mov.id);
   if(!actual){console.warn('Caja → Materiales cancelado: el movimiento ya no existe en Caja',mov.id);return;}
   mov=actual;
-  if(mov.materialesAgregar){
-    mov.materialesSyncEstado='pendiente';mov.materialesSyncError='';
+  if(!mov.materialesAgregar&&!(oldMov&&oldMov.materialesAgregar))return;
+  if(mov.materialesAgregar&&(mov.materialesSyncEstado!=='pendiente'||mov.materialesSyncError)){
     cqCajaPatchMovimientoActual(mov.id,{materialesSyncEstado:'pendiente',materialesSyncError:''});
     persist();renderCurrent();
   }
+  var id=String(mov.id);
+  cqMaterialesEnCurso.set(id,(cqMaterialesEnCurso.get(id)||0)+1);
   cqSyncMovimientoMateriales(mov,oldMov).catch(function(e){
     console.warn('Caja → Materiales',e);
     var err=String(e&&e.message||e),at=new Date().toISOString();
@@ -5104,6 +5581,9 @@ function cqLanzarSyncMaterialesCaja(mov,oldMov){
     var vigente=cqCajaPatchMovimientoActual(mov.id,{materialesSyncEstado:'error',materialesSyncError:err,materialesSyncAt:at});
     if(vigente){persist();renderCurrent();}
     toast('No se pudo sincronizar con Materiales');
+  }).finally(function(){
+    var n=(cqMaterialesEnCurso.get(id)||1)-1;
+    if(n>0)cqMaterialesEnCurso.set(id,n);else cqMaterialesEnCurso.delete(id);
   });
 }
 async function cqEliminarVinculosMateriales(mov){
@@ -5208,7 +5688,15 @@ async function cqEliminarVinculosMateriales(mov){
 }
 
 
-var cqVerificandoMateriales=false;
+var cqVerificandoMateriales=false,cqVerificarMaterialesTimer=null;
+var cqMaterialesEnCurso=new Map();
+function cqProgramarVerificacionMateriales(ms){
+  clearTimeout(cqVerificarMaterialesTimer);
+  cqVerificarMaterialesTimer=setTimeout(function(){
+    cqVerificarMaterialesTimer=null;
+    cqVerificarSincronizacionesMateriales();
+  },ms);
+}
 function cqTodosMovimientosPesosMateriales(){
   var arr=[];
   (DB.deudaPesos||[]).forEach(function(m){if(m&&m.tipo==='gasto'&&m.imputacionRubro==='mat')arr.push(m);});
@@ -5221,10 +5709,16 @@ async function cqVerificarSincronizacionesMateriales(){
   if(cqVerificandoMateriales||!window._cqFirebase||!cqCajaRemoteLoaded)return;
   cqVerificandoMateriales=true;
   try{
+    // No aplicar un resultado viejo a movimientos editados/confirmados
+    // mientras se descargaban los documentos. La confirmación directa sigue intacta.
+    var versiones=new Map(cqTodosMovimientosPesosMateriales().map(function(m){
+      return [String(m.id),JSON.stringify([m.updatedAt,m.materialesAgregar,m.materialesProducto,m.materialesCantidades,m.materialesSyncEstado,m.materialesSyncAt])];
+    }));
     var estado=await cqCgMatLeerEstadoReal();
     var movs=cqTodosMovimientosPesosMateriales();
     var cambio=false;
     movs.forEach(function(m){
+      if(cqMaterialesEnCurso.has(String(m.id))||versiones.get(String(m.id))!==JSON.stringify([m.updatedAt,m.materialesAgregar,m.materialesProducto,m.materialesCantidades,m.materialesSyncEstado,m.materialesSyncAt]))return;
       var next='error',err='';
       if(!m.materialesAgregar){next='no';err='No se agregó a Materiales';}
       else {
@@ -5246,11 +5740,11 @@ async function cqVerificarSincronizacionesMateriales(){
   }finally{cqVerificandoMateriales=false;}
 }
 // Sin sondeo continuo de Materiales: verificar al abrir/volver a la app y tras operaciones puntuales.
-window.addEventListener('focus',function(){setTimeout(cqVerificarSincronizacionesMateriales,450);});
+window.addEventListener('focus',function(){cqProgramarVerificacionMateriales(450);});
 document.addEventListener('visibilitychange',function(){
-  if(document.visibilityState==='visible')setTimeout(cqVerificarSincronizacionesMateriales,450);
+  if(document.visibilityState==='visible')cqProgramarVerificacionMateriales(450);
 });
-document.addEventListener('cq-caja-remote-ready',function(){setTimeout(cqVerificarSincronizacionesMateriales,3200);});
+document.addEventListener('cq-caja-remote-ready',function(){cqProgramarVerificacionMateriales(3200);});
 
 function cqImpEsPesos(prefix){
   if(prefix==='gd')return gdMoneda==='pesos';
@@ -7726,8 +8220,30 @@ function openEditIngreso(tipo,id){
   cqIngresoInit(m);
   openModal('modal-ingreso');
 }
+// CQ 16/12: el guardado de Caja puede sustituir DB mientras espera Firebase.
+// Confirmaciones de ingresos por ID y por la versión de datos del ingreso, no
+// por una referencia antigua al objeto. Mantener el orden financiero original.
+var cqIngresosEnCurso=new Set();
+function cqHuellaIngreso(m){
+  if(!m)return '';
+  return JSON.stringify([m.id,m.tipo,m.updatedAt,m.creadoAt,m.monto,m.tc,m.fecha,m.desc,m.cajaTipo,
+    m.ingresoGastosAgregar,m.ingresoGastosObraId,m.ingresoGastosRubro,m.ingresoGastosSubrubro,
+    m.ingresoGastosFinTipo,m.ingresoGastosFinUnidad,m.ingresoGastosVentaAplicar,m.ingresoGastosVentaEtapa,m.ingresoGastosVentaFecha,
+    m.ingresoFinAgregar,m.ingresoFinObraId,m.ingresoFinUnidad,m.ingresoFinTipo,m.ingresoFinMontoUsd]);
+}
+function cqIngresoPublicarEstado(id,huella,resultado,prefijo){
+  var actual=cqCajaMovimientoActualPorId(id);
+  if(!actual||cqHuellaIngreso(actual)!==huella)return false;
+  var st=prefijo+'SyncEstado',err=prefijo+'SyncError';
+  if(resultado[st]===undefined)return true;
+  if(actual[st]===resultado[st]&&(actual[err]||'')===(resultado[err]||''))return true;
+  cqCajaPatchMovimientoActual(id,{[st]:resultado[st],[err]:resultado[err]||''});
+  persist();renderCurrent();
+  return true;
+}
 async function guardarIngreso(){
   if(!asegurarUsuarioElegido()) return;
+  if(ingEditId!=null&&cqIngresosEnCurso.has(String(ingEditId))){toast('Este ingreso todavía se está sincronizando. Esperá la confirmación para editarlo.');return;}
   var monto=cqImporteValor(document.getElementById('ing-monto'));
   var desc=document.getElementById('ing-desc').value.trim();
   var fecha=document.getElementById('ing-fecha').value;
@@ -7745,19 +8261,27 @@ async function guardarIngreso(){
     var nuevo=Object.assign({id:cqNuevoMovimientoId(),tipo:'ingreso',monto:monto,desc:desc,fecha:fecha,cajaTipo:ingTipo,creadoPor:CURRENT_USER,creadoAt:new Date().toISOString()},integraciones);if(tc)nuevo.tc=tc;DB[cfg.movs].push(nuevo);movSync=nuevo;
     toast('✓ Ingreso registrado: '+cfg.fmt(monto));persist('Se cargó un ingreso de '+cfg.fmt(monto)+' en '+labelFondo(ingTipo));
   }
-  closeModal('modal-ingreso');renderFondo(ingTipo);
+  var tipoSync=ingTipo;
+  closeModal('modal-ingreso');renderFondo(tipoSync);
   if(currentTab==='reporte')renderReporte();
-  var cajaOk=await cqConfirmarCajaAntesDeIntegrar(movSync&&movSync.id);if(!cajaOk){toast('Ingreso guardado en Caja; vínculos externos pendientes');return;}
   if(!movSync)return;
-  var ingresoConfirmado=cqCajaMovimientoActualPorId(movSync.id);
-  if(!ingresoConfirmado){toast('⚠️ Caja no confirmó el ingreso. No se enviaron vínculos externos.');return;}
-  movSync=ingresoConfirmado;
-  var huboError=false;
-  try{await cqSyncIngresoConGastos(movSync,ingTipo,oldMov,ingTipo);}catch(e){huboError=true;console.warn('Ingreso Caja → Gastos',e);toast('Ingreso guardado, pero no se pudo sincronizar con Gastos');}
-  try{await cqSyncIngresoFinanciero(movSync,ingTipo,oldMov,ingTipo);}catch(e){huboError=true;console.warn('Ingreso Caja → Resumen financiero',e);toast('Ingreso guardado, pero no se pudo sincronizar con Resumen financiero');}
-  try{await cqSyncIngresoEstadoVenta(movSync,oldMov);}catch(e){huboError=true;console.warn('Ingreso Caja → Estado de venta',e);toast('Ingreso guardado, pero no se pudo actualizar estado/fecha de venta');}
-  persist();renderFondo(ingTipo);
-  if(!huboError&&(movSync.ingresoGastosAgregar||movSync.ingresoFinAgregar))toast('✓ Ingreso sincronizado');
+  var id=String(movSync.id),huella=cqHuellaIngreso(movSync);
+  cqIngresosEnCurso.add(id);
+  try{
+    var cajaOk=await cqConfirmarCajaAntesDeIntegrar(id);if(!cajaOk){toast('Ingreso guardado en Caja; vínculos externos pendientes');return;}
+    var ingresoConfirmado=cqCajaMovimientoActualPorId(id);
+    if(!ingresoConfirmado||cqHuellaIngreso(ingresoConfirmado)!==huella){toast('⚠️ Caja no confirmó esta versión del ingreso.');return;}
+    // Foto de trabajo aislada para que una respuesta tardía no cambie DB sin journal.
+    movSync=JSON.parse(JSON.stringify(ingresoConfirmado));
+    var huboError=false;
+    try{await cqSyncIngresoConGastos(movSync,tipoSync,oldMov,tipoSync);}catch(e){huboError=true;console.warn('Ingreso Caja → Gastos',e);toast('Ingreso guardado, pero no se pudo sincronizar con Gastos');}
+    if(!cqIngresoPublicarEstado(id,huella,movSync,'ingresoGastos'))return;
+    try{await cqSyncIngresoFinanciero(movSync,tipoSync,oldMov,tipoSync);}catch(e){huboError=true;console.warn('Ingreso Caja → Resumen financiero',e);toast('Ingreso guardado, pero no se pudo sincronizar con Resumen financiero');}
+    if(!cqIngresoPublicarEstado(id,huella,movSync,'ingresoFin'))return;
+    try{await cqSyncIngresoEstadoVenta(movSync,oldMov);}catch(e){huboError=true;console.warn('Ingreso Caja → Estado de venta',e);toast('Ingreso guardado, pero no se pudo actualizar estado/fecha de venta');}
+    if(!cqIngresoPublicarEstado(id,huella,movSync,'ingresoGastosVenta'))return;
+    if(!huboError&&(movSync.ingresoGastosAgregar||movSync.ingresoFinAgregar))toast('✓ Ingreso sincronizado');
+  }finally{cqIngresosEnCurso.delete(id);}
 }
 async function cqBorrarPagoImputadoViaFondo(tipo,mov){
   if(!confirm('¿Eliminar el pago con imputación completo?\n\nSe eliminará la salida en dólares, el ingreso y gasto en Fondo común $, y sus vínculos con Gastos/Materiales/Pañol.'))return;
@@ -8916,6 +9440,7 @@ function cqReporteEditar(boton){
   window.cqReintentarGastoCajaPorId=async function(id){
     var mov=cqCajaMovimientoActualPorId(id);
     if(!mov)return false;
+    if(cqGastosEnCurso.has(String(id)))return cqGastosEnCurso.get(String(id)).catch(function(){return false;});
     if(mov.imputacionPendienteGastos===false&&!cqGastosObrasPendientes(mov).length)return false;
     cqCajaPatchMovimientoActual(mov.id,{gastosSyncEstado:'pendiente',gastosSyncError:''});
     try{localStorage.setItem(DB_KEY,JSON.stringify(DB));}catch(_e){}
@@ -9012,7 +9537,7 @@ function cqReporteEditar(boton){
     cqGastosRetryTimers.set(id,setTimeout(function(){
       cqGastosRetryTimers.delete(id);
       var m=cqCajaMovimientoActualPorId(id);
-      if(!window._cqFirebaseReady||!cqCajaRemoteLoaded||!m||m.gastosSyncEstado==='ok'||m.gastosSyncEstado==='no')return;
+      if(!window._cqFirebaseReady||!cqCajaRemoteLoaded||!m||m.gastosSyncEstado==='ok'||m.gastosSyncEstado==='no'||cqGastosEnCurso.has(String(id))||cqCajaBorradoEnCurso)return;
       cqSyncMovimientoGastos(m,contexto,null).catch(function(e){console.warn('Caja → Gastos retry',e);});
     },[2000,5000,12000][n]));
   }
@@ -9065,9 +9590,18 @@ function cqReporteEditar(boton){
       var obraId=retirar[i];
       await cqUpsertGastoObra(obraId,cqGastoPayloadCaja(mov,{obraId:obraId},contexto||'Caja'),true);
     }
-    for(var j=0;j<nuevas.length;j++){
+    // CQ 16/12: las obras diferentes son documentos independientes.
+    // Dos por tanda, esperando TODOS los resultados incluso si uno falla;
+    // mantener el mismo upsert idempotente y la confirmación doble array/items.
+    var distintas=new Set(nuevas.map(function(x){return String(x.obraId);}));
+    var ancho=distintas.size===nuevas.length?2:1;
+    for(var j=0;j<nuevas.length;j+=ancho){
       if(!vigente())return false;
-      await cqUpsertYConfirmarGastoCaja(mov,nuevas[j],contexto||'Caja',true);
+      var resultados=await Promise.allSettled(nuevas.slice(j,j+ancho).map(function(imp){
+        return cqUpsertYConfirmarGastoCaja(mov,imp,contexto||'Caja',true);
+      }));
+      var fallo=resultados.find(function(r){return r.status==='rejected';});
+      if(fallo)throw fallo.reason;
     }
     for(var k=0;k<retirar.length;k++){
       if(!vigente())return false;
@@ -9111,7 +9645,16 @@ function cqReporteEditar(boton){
       for(var i=0;i<limite;i++){
         var m=movs[i];
         var vigente=cqCajaMovimientoActualPorId(m.id);
-        if(!vigente)continue;
+        if(!vigente||cqCajaBorradoEnCurso||cqGastosEnCurso.has(String(vigente.id)))continue;
+        if(vigente.gastosSyncEstado==='ok'&&!cqGastosObrasPendientes(vigente).length)continue;
+        if(cqCajaLocalDirty||firebaseSaving){
+          var confirmado=['deudaPesos','deudaUsd','fondoPesosMovs','fondoUsdMovs','santanderMovs','santanderUsdMovs'].some(function(key){
+            return ((cqCajaLastRemoteDB&&cqCajaLastRemoteDB[key])||[]).some(function(x){
+              return String(x&&x.id)===String(vigente.id)&&JSON.stringify(x)===JSON.stringify(vigente);
+            });
+          });
+          if(!confirmado)continue;
+        }
         try{
           // Directo a upsert + confirmación. No hacer una lectura previa que sólo agrega demora.
           await cqSyncMovimientoGastos(vigente,'Caja',null);
@@ -9128,6 +9671,64 @@ function cqReporteEditar(boton){
       cqRepairRunning=false;
     }
   }
+
+  // Ingresos rojos: reconciliar sólo con datos confirmados del servidor.
+  // No recrear ingresos históricos ni reejecutar operaciones de venta/cuotas.
+  var cqIngresosVerificando=false;
+  async function cqVerificarIngresosRojos(){
+    if(cqIngresosVerificando||!window._cqFirebaseReady||!cqCajaRemoteLoaded||cqCajaLocalDirty||firebaseSaving||cqCajaBorradoEnCurso)return;
+    cqIngresosVerificando=true;
+    try{
+      var grupos=new Map();
+      ['fondo-pesos','santander','fondo-usd','santander-usd'].forEach(function(tipo){
+        (DB[fondoConfig(tipo).movs]||[]).forEach(function(m){
+          if(!m||m.tipo!=='ingreso'||!m.ingresoGastosAgregar||!m.ingresoGastosObraId||m.ingresoGastosSyncEstado==='ok'||cqIngresosEnCurso.has(String(m.id)))return;
+          var obra=String(m.ingresoGastosObraId);
+          if(!grupos.has(obra))grupos.set(obra,[]);
+          grupos.get(obra).push({id:String(m.id),huella:cqHuellaIngreso(m),tipo:tipo});
+        });
+      });
+      var f=window._cqFirebase;
+      var cambio=false;
+      for(var grupo of grupos){
+        var snap;
+        try{snap=await f.getDocFromServer(f.doc(f.db,'gastos',grupo[0]));}catch(e){continue;}
+        if(!snap.exists())continue;
+        var data=snap.data()||{},arr=Array.isArray(data.gastos)?data.gastos:[],items=data.gastosItems||{};
+        grupo[1].forEach(function(r){
+          var m=cqCajaMovimientoActualPorId(r.id);
+          if(!m||cqIngresosEnCurso.has(r.id)||cqHuellaIngreso(m)!==r.huella||m.ingresoGastosSyncEstado==='ok'||cqCajaBorradoEnCurso)return;
+          var p=cqIngresoGastosPayload(m,r.tipo);
+          function vinculado(x){
+            return !!x&&x.activo!==false&&!x.deletedAt&&(String(x.id||'')===String(p.id)||
+              (String(x.cajaMovimientoId||x.cajaGerenciaMovimientoId||'')===r.id&&String(x.cajaObraId||grupo[0])===grupo[0]));
+          }
+          function coincide(x){
+            return Math.abs(Number(x.monto)-Number(p.monto))<=0.01&&
+              ['fecha','cat','subrubro','moneda','nota','tipoMovimiento','finTipo','finUnidad'].every(function(k){
+                return String(x[k]||'')===String(p[k]||'');
+              })&&Math.abs((Number(x.tc)||0)-(Number(p.tc)||0))<=0.01;
+          }
+          var a=arr.filter(vinculado),b=Object.values(items).filter(vinculado);
+          if(a.length===1&&b.length===1&&coincide(a[0])&&coincide(b[0])){
+            cqCajaPatchMovimientoActual(r.id,{ingresoGastosSyncEstado:'ok',ingresoGastosSyncError:''});
+            cambio=true;
+          }
+        });
+        // Journalizar por grupo antes de esperar el siguiente documento.
+        if(cambio){persist();renderCurrent();cambio=false;}
+      }
+    }catch(e){console.warn('Caja → verificación de ingresos',e);}
+    finally{cqIngresosVerificando=false;}
+  }
+  var cqIngresosVerificarTimer=null;
+  function cqProgramarVerificarIngresos(){
+    clearTimeout(cqIngresosVerificarTimer);
+    cqIngresosVerificarTimer=setTimeout(cqVerificarIngresosRojos,1200);
+  }
+  document.addEventListener('cq-caja-remote-ready',cqProgramarVerificarIngresos);
+  window.addEventListener('focus',cqProgramarVerificarIngresos);
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')cqProgramarVerificarIngresos();});
 
   // La verificación pública pasa a reparar, no sólo a pintar rojo.
   window.cqRepararPendientesGastosCaja=cqRepararPendientesGastosCaja;
