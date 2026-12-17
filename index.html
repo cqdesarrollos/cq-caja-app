@@ -3924,8 +3924,10 @@ function cqDashboardCalcular(db,config,hoy){
     else if(r.tipo==='gasto'&&r.moneda==='usd'&&(m.pagoImputadoViaFondo||gastosVinculados.has(r.id))){
       var vinc=elegido.get(r.id);
       if(vinc)excluir(r,'Pago USD con gasto vinculado en pesos');
-      else pendiente(r,'Falta el gasto vinculado en pesos');
+      else excluir(r,'Pago USD sin gasto registrado en pesos');
     }
+    // El capital solo descuenta gastos registrados en ARS, convertidos al TC de la carga.
+    else if(r.tipo==='gasto'&&r.moneda==='usd')excluir(r,'Gasto en dólares · solo se computan gastos en pesos');
     else if(r.tipo==='gasto'&&r.moneda==='ars'&&sid&&elegido.get(sid)!==r)excluir(r,'Partida vinculada repetida · se cuenta una sola');
     else if(r.tipo!=='gasto'&&r.tipo!=='ingreso')excluir(r,'Movimiento no computable');
     else if(!fechaOK)pendiente(r,'Falta una fecha válida');
@@ -4104,7 +4106,7 @@ function renderDashboard(){
       return '<div class="dash-row"><div><div class="dash-desc">'+escapeHTML(r.desc)+'</div><div class="dash-meta">'+meta+'</div></div><div class="dash-amount '+(r.estado==='impacto'?cqDashColor(r.centavos):'')+'">'+escapeHTML(monto)+'<div class="dash-meta">'+escapeHTML(info)+'</div></div></div>';
     }).join(''):'<div class="dash-empty">No hay movimientos para estos filtros.</div>')+'</div>'+
     (filas.length>s.limite?'<button type="button" class="dash-config dash-more" onclick="cqDashboardMas()">Ver más movimientos</button>':'')+
-    '<div class="dash-foot">Las conversiones, compensaciones y disposiciones de fondos (Retira Juan y Retira Emilio) no alteran el capital. Los pagos reales y el ítem Retiro socios cargado como gasto sí. Caja Chica se descuenta al entregar fondos, no nuevamente al gastarlos. El saldo superior siempre corresponde al período completo.</div></div>';
+    '<div class="dash-foot">Las conversiones, compensaciones y disposiciones de fondos (Retira Juan y Retira Emilio) no alteran el capital. Solo se descuentan gastos registrados en pesos (incluido Retiro socios), divididos por su tipo de cambio. Los gastos cargados directamente en dólares no se descuentan. Caja Chica se descuenta al entregar fondos en pesos, no nuevamente al gastarlos. El saldo superior siempre corresponde al período completo.</div></div>';
   root.innerHTML=html;
   var canvas=document.getElementById('cq-dash-chart');
   cqDashboardGrafico(canvas,periodoMeses,inicioPeriodo);
