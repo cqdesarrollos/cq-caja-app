@@ -3854,6 +3854,30 @@ function cqDashboardSanitizeConfig(x){
   if(!x||!cqDashboardFechaValida(x.fecha)||typeof x.saldo!=='number'||!Number.isFinite(x.saldo)||!Number.isSafeInteger(Math.round(x.saldo*100)))return null;
   return {fecha:x.fecha,saldo:Math.round(x.saldo*100)/100};
 }
+// CQ Dashboard: distinguir disposiciones individuales de retiros reales por ítem.
+function cqDashboardClaseRetiro(texto){
+  var raw=String(texto==null?'':texto).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  var nombre=raw.replace(/[^a-z0-9]+/g,' ').trim();
+  if(/^retiros? (?:de )?socios$/.test(nombre))return 'retiro_socios';
+  if(/^retira (?:juan|emilio)$/.test(nombre))return 'disposicion';
+  // Solo se reconoce el concepto al comienzo cuando lleva una aclaración separada.
+  if(/^retira\s+(?:juan|emilio)\s*(?:[:;·(]|[-–—])\s*.+$/.test(raw))return 'disposicion';
+  return '';
+}
+function cqDashboardEsDisposicionIndividual(m){
+  if(!m)return false;
+  // Si el ítem seleccionado es Retiro socios, su clasificación prevalece sobre las notas.
+  // Los IDs de subrubro suelen estar separados por guiones o underscores.
+  var campos=[m.imputacionSubrubroLabel,m.imputacionSubrubro,m.ingresoGastosSubrubro,m.imputacionRubroLabel,m.imputacionRubro,m.ingresoGastosRubro];
+  for(var i=0;i<campos.length;i++){
+    var clase=cqDashboardClaseRetiro(campos[i]);
+    if(clase)return clase==='disposicion';
+  }
+  // Compatibilidad con movimientos sin imputación: concepto y comentario.
+  var concepto=cqDashboardClaseRetiro(m.desc);
+  if(concepto)return concepto==='disposicion';
+  return cqDashboardClaseRetiro(m.imputacionComentario)==='disposicion';
+}
 function cqDashboardCalcular(db,config,hoy){
   var cuentas=[
     ['deudaPesos','Deuda $','ars'],['deudaUsd','Deuda u$s','usd'],
@@ -3892,6 +3916,7 @@ function cqDashboardCalcular(db,config,hoy){
     var fechaOK=cqDashboardFechaValida(r.fecha);
     if(fechaOK&&(r.fecha<config.fecha||r.fecha>hoy))return;
     if(r.tipo==='retiro_socio'||m.retiroSocios===true)excluir(r,'Disposición de fondos · sigue siendo capital de CQ');
+    else if(cqDashboardEsDisposicionIndividual(m))excluir(r,'Retira Juan / Retira Emilio · disposición de fondos');
     else if(r.tipo==='pago_parcial'||r.tipo==='liquidacion')excluir(r,'Compensación de deuda entre socios');
     else if(m.aporteFondoUsd||m.aporteDesdeDeudaUsd||m.aporteOrigenId||marca==='aporte')excluir(r,'Transferencia Deuda → Fondo común u$s');
     else if(r.tipo==='ingreso'&&(m.cambioOrigenId||m.cambioMoneda||m.pagoUsdConvertido||sid||marca==='cambio'))excluir(r,'Ingreso interno por conversión o pago vinculado');
@@ -4079,7 +4104,7 @@ function renderDashboard(){
       return '<div class="dash-row"><div><div class="dash-desc">'+escapeHTML(r.desc)+'</div><div class="dash-meta">'+meta+'</div></div><div class="dash-amount '+(r.estado==='impacto'?cqDashColor(r.centavos):'')+'">'+escapeHTML(monto)+'<div class="dash-meta">'+escapeHTML(info)+'</div></div></div>';
     }).join(''):'<div class="dash-empty">No hay movimientos para estos filtros.</div>')+'</div>'+
     (filas.length>s.limite?'<button type="button" class="dash-config dash-more" onclick="cqDashboardMas()">Ver más movimientos</button>':'')+
-    '<div class="dash-foot">Las conversiones, compensaciones y disposiciones de fondos no alteran el capital. Los pagos reales y retiros de socios cargados como gastos sí. Caja Chica se descuenta al entregar fondos, no nuevamente al gastarlos. El saldo superior siempre corresponde al período completo.</div></div>';
+    '<div class="dash-foot">Las conversiones, compensaciones y disposiciones de fondos (Retira Juan y Retira Emilio) no alteran el capital. Los pagos reales y el ítem Retiro socios cargado como gasto sí. Caja Chica se descuenta al entregar fondos, no nuevamente al gastarlos. El saldo superior siempre corresponde al período completo.</div></div>';
   root.innerHTML=html;
   var canvas=document.getElementById('cq-dash-chart');
   cqDashboardGrafico(canvas,periodoMeses,inicioPeriodo);
