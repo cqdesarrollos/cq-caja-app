@@ -3913,6 +3913,18 @@ function cqDashboardEsDisposicionIndividual(m){
   if(concepto)return concepto==='disposicion';
   return cqDashboardClaseRetiro(m.imputacionComentario)==='disposicion';
 }
+// Reconoce los aportes cargados manualmente o en registros históricos sin la marca de traslado.
+function cqDashboardEsAporteFondoUsd(m){
+  if(!m)return false;
+  var campos=[m.ingresoGastosSubrubroLabel,m.ingresoGastosSubrubro,m.imputacionSubrubroLabel,m.imputacionSubrubro,m.desc,m.imputacionComentario,m.concepto,m.item];
+  return campos.some(function(valor){
+    var raw=String(valor==null?'':valor).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+    // Admite variantes de moneda y aclaraciones separadas sin confundir ventas u otros ingresos.
+    var concepto=raw.split(/\s*[·:;(–—]\s*|\s+-\s+/)[0];
+    var nombre=concepto.replace(/\bu\s*\$\s*[sd]\b|\bus\s*\$|\$\s*us\b/g,' usd ').replace(/[^a-z0-9]+/g,' ').trim();
+    return /^aportes? (?:al |a |de )?fondo comun (?:usd|dolar(?:es)?|u s|us d)(?: (?:de )?(?:emilio|juan))?$/.test(nombre);
+  });
+}
 function cqDashboardCalcular(db,config,hoy){
   var cuentas=[
     ['deudaPesos','Deuda $','ars'],['deudaUsd','Deuda u$s','usd'],
@@ -3954,6 +3966,7 @@ function cqDashboardCalcular(db,config,hoy){
     else if(cqDashboardEsDisposicionIndividual(m))excluir(r,'Retira Juan / Retira Emilio · disposición de fondos');
     else if(r.tipo==='pago_parcial'||r.tipo==='liquidacion')excluir(r,'Compensación de deuda entre socios');
     else if(m.aporteFondoUsd||m.aporteDesdeDeudaUsd||m.aporteOrigenId||marca==='aporte')excluir(r,'Transferencia Deuda → Fondo común u$s');
+    else if(r.tipo==='ingreso'&&cqDashboardEsAporteFondoUsd(m))excluir(r,'Aporte Fondo común u$s · movimiento interno, sin impacto en el saldo global');
     else if(r.tipo==='ingreso'&&(m.cambioOrigenId||m.cambioMoneda||m.pagoUsdConvertido||sid||marca==='cambio'))excluir(r,'Ingreso interno por conversión o pago vinculado');
     else if(r.tipo==='gasto'&&r.moneda==='usd'&&(m.cambioMoneda||marca==='cambio'))excluir(r,'Cambio de moneda · no es un gasto');
     else if(r.tipo==='gasto'&&r.moneda==='usd'&&(m.pagoImputadoViaFondo||gastosVinculados.has(r.id))){
@@ -4172,7 +4185,7 @@ function renderDashboard(){
       return '<div class="dash-row"><div><div class="dash-desc">'+escapeHTML(r.desc)+'</div><div class="dash-meta">'+meta+'</div></div><div class="dash-amount '+(r.estado==='impacto'?cqDashColor(r.centavos):'')+'">'+escapeHTML(monto)+'<div class="dash-meta">'+escapeHTML(info)+'</div></div></div>';
     }).join(''):'<div class="dash-empty">No hay movimientos para estos filtros.</div>')+'</div>'+
     (filas.length>s.limite?'<button type="button" class="dash-config dash-more" onclick="cqDashboardMas()">Ver más movimientos</button>':'')+
-    '<div class="dash-foot">Las conversiones, compensaciones y disposiciones de fondos (Retira Juan y Retira Emilio) no alteran el capital. Solo se descuentan gastos registrados en pesos (incluido Retiro socios), divididos por su tipo de cambio. Los gastos cargados directamente en dólares no se descuentan. Caja Chica se descuenta al entregar fondos en pesos, no nuevamente al gastarlos. El saldo superior siempre corresponde al período completo.</div></div>';
+    '<div class="dash-foot">Las conversiones, compensaciones, aportes al Fondo común u$s y disposiciones de fondos (Retira Juan y Retira Emilio) no alteran el capital. Solo se descuentan gastos registrados en pesos (incluido Retiro socios), divididos por su tipo de cambio. Los gastos cargados directamente en dólares no se descuentan. Caja Chica se descuenta al entregar fondos en pesos, no nuevamente al gastarlos. El saldo superior siempre corresponde al período completo.</div></div>';
   root.innerHTML=html;
   var canvas=document.getElementById('cq-dash-chart');
   cqDashboardGrafico(canvas,periodoMeses,inicioPeriodo);
