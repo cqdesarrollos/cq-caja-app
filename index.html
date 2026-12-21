@@ -269,6 +269,7 @@ const changeUser=document.getElementById("cqAuthChangeUser");
 let verifySeq=0;
 
 function stopAccess(){
+  if(typeof cqDashboardDetenerInventario==='function')cqDashboardDetenerInventario();
   guard.classList.remove("cq-ok");
   window._cqAuthProfile=null;
   window._cqFirebaseReady=false;
@@ -2411,6 +2412,60 @@ body{overflow-x:hidden!important}
 }
 </style>
 
+<style id="cq-dashboard-disponibilidad-socios">
+#view-dashboard .dash-main{min-width:0;width:100%}
+#view-dashboard .dash-availability{margin-bottom:10px;min-width:0}
+#view-dashboard .dash-availability .dash-section{margin-bottom:5px}
+#view-dashboard .dash-availability-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid #E7EDE8;font-size:12px;color:var(--dash-ink);line-height:1.3}
+#view-dashboard .dash-availability-row span{min-width:0;overflow-wrap:anywhere}
+#view-dashboard .dash-availability-row strong{text-align:right;font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:clamp(11px,3.25vw,15px)}
+#view-dashboard .dash-availability-total{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;column-gap:9px;row-gap:4px;margin-top:10px;border-radius:10px;background:#E5F2EA;padding:10px;color:var(--dash-ink)}
+#view-dashboard .dash-availability-total span{font-weight:800;font-size:12px;line-height:1.25;min-width:0}
+#view-dashboard .dash-availability-total strong{font-size:clamp(18px,5vw,24px);line-height:1.15;font-weight:850;letter-spacing:-.035em;margin-left:auto;text-align:right;overflow-wrap:anywhere}
+#view-dashboard .dash-availability-note{font-size:10px;line-height:1.4;color:var(--dash-muted);margin-top:8px}
+@media(min-width:600px){
+  #view-dashboard .dash-main .dash-hero{margin-bottom:12px}
+  #view-dashboard .dash-availability{margin:0;padding:12px}
+  #view-dashboard .dash-availability-row{font-size:13px}
+  #view-dashboard .dash-availability-row strong{font-size:clamp(11px,1.45vw,15px)}
+  #view-dashboard .dash-availability-total span{font-size:13px}
+  #view-dashboard .dash-availability-total strong{font-size:clamp(18px,2.1vw,24px)}
+}
+@media(min-width:960px) and (orientation:landscape){
+  #view-dashboard .dash-summary .dash-availability{padding:10px}
+  #view-dashboard .dash-availability-row{font-size:12px}
+  #view-dashboard .dash-availability-row strong{font-size:clamp(11px,1.1vw,14px)}
+  #view-dashboard .dash-availability-total span{font-size:12px}
+}
+</style>
+
+<style id="cq-dashboard-capital-materiales">
+/* Mismo tamaño de importe que el resto de Saldos en cuentas, en cada resolución. */
+#view-dashboard{--dash-account-amount:clamp(11px,3.25vw,15px)}
+#view-dashboard .dash-availability-row strong,#view-dashboard .dash-availability-total strong{font-size:var(--dash-account-amount);font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:normal}
+#view-dashboard .dash-availability-total{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;background:#E8EFF5;color:#456277;padding:10px}
+#view-dashboard .dash-availability-total span{font-size:11.5px;font-weight:700;color:#456277}
+#view-dashboard .dash-availability-total strong{color:#34536B;white-space:nowrap;overflow-wrap:normal;text-align:right;margin:0}
+#view-dashboard .dash-inventory{min-width:0;margin-bottom:10px}
+#view-dashboard .dash-inventory .dash-section{font-size:13px;margin-bottom:4px}
+#view-dashboard .dash-inventory-row{padding:6px 0}
+#view-dashboard .dash-inventory-row:nth-child(2){border-bottom:0;padding-bottom:0}
+#view-dashboard .dash-inventory-row strong{white-space:normal;overflow-wrap:anywhere}
+#view-dashboard .dash-inventory-amount{color:#526B73}
+#view-dashboard .dash-inventory-row .dash-inventory-status{color:#677C76;font-size:10px;font-weight:650}
+#view-dashboard .dash-inventory-note{margin-top:7px;color:#8A6B39}
+@media(min-width:600px){
+  #view-dashboard{--dash-account-amount:clamp(11px,1.45vw,15px)}
+  #view-dashboard .dash-availability-total span{font-size:12px}
+  #view-dashboard .dash-inventory{margin:10px 0 0;padding:12px}
+  #view-dashboard .dash-inventory .dash-section{font-size:14px}
+}
+@media(min-width:960px) and (orientation:landscape){
+  #view-dashboard{--dash-account-amount:clamp(11px,1.1vw,14px)}
+  #view-dashboard .dash-summary .dash-inventory{padding:10px}
+}
+</style>
+
 </head>
 <body>
 
@@ -2976,6 +3031,14 @@ body{overflow-x:hidden!important}
       <div class="cq-backup-note">
         Se guarda automáticamente una copia diaria desde Firebase. Restaurar reemplaza la Caja activa por la copia elegida.
         Antes de restaurar, la app crea además una copia de seguridad del estado actual.
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 0 14px;border-bottom:1px solid #E1E8E3">
+        <div style="flex:1;min-width:150px">
+          <div style="font-weight:800;color:#1C3D35;font-size:14px">Exportar Caja para auditoría</div>
+          <div style="font-size:12px;color:#64766E;margin-top:4px">Descarga los movimientos confirmados de Firebase en JSON. No modifica ni restaura datos.</div>
+        </div>
+        <button type="button" class="btn btn-p btn-sm" id="cq-audit-export-btn" onclick="cqExportarCajaAuditoria()">⬇ Descargar JSON</button>
+        <div id="cq-audit-export-status" role="status" aria-live="polite" style="width:100%;font-size:12px;color:#64766E"></div>
       </div>
       <div id="cq-backups-list" class="cq-backup-status">Abrí esta sección para consultar los backups disponibles.</div>
     </div>
@@ -3878,6 +3941,18 @@ function cqDashboardEsDisposicionIndividual(m){
   if(concepto)return concepto==='disposicion';
   return cqDashboardClaseRetiro(m.imputacionComentario)==='disposicion';
 }
+// Reconoce los aportes cargados manualmente o en registros históricos sin la marca de traslado.
+function cqDashboardEsAporteFondoUsd(m){
+  if(!m)return false;
+  var campos=[m.ingresoGastosSubrubroLabel,m.ingresoGastosSubrubro,m.imputacionSubrubroLabel,m.imputacionSubrubro,m.desc,m.imputacionComentario,m.concepto,m.item];
+  return campos.some(function(valor){
+    var raw=String(valor==null?'':valor).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+    // Admite variantes de moneda y aclaraciones separadas sin confundir ventas u otros ingresos.
+    var concepto=raw.split(/\s*[·:;(–—]\s*|\s+-\s+/)[0];
+    var nombre=concepto.replace(/\bu\s*\$\s*[sd]\b|\bus\s*\$|\$\s*us\b/g,' usd ').replace(/[^a-z0-9]+/g,' ').trim();
+    return /^aportes? (?:al |a |de )?fondo comun (?:usd|dolar(?:es)?|u s|us d)(?: (?:de )?(?:emilio|juan))?$/.test(nombre);
+  });
+}
 function cqDashboardCalcular(db,config,hoy){
   var cuentas=[
     ['deudaPesos','Deuda $','ars'],['deudaUsd','Deuda u$s','usd'],
@@ -3919,6 +3994,7 @@ function cqDashboardCalcular(db,config,hoy){
     else if(cqDashboardEsDisposicionIndividual(m))excluir(r,'Retira Juan / Retira Emilio · disposición de fondos');
     else if(r.tipo==='pago_parcial'||r.tipo==='liquidacion')excluir(r,'Compensación de deuda entre socios');
     else if(m.aporteFondoUsd||m.aporteDesdeDeudaUsd||m.aporteOrigenId||marca==='aporte')excluir(r,'Transferencia Deuda → Fondo común u$s');
+    else if(r.tipo==='ingreso'&&cqDashboardEsAporteFondoUsd(m))excluir(r,'Aporte Fondo común u$s · movimiento interno, sin impacto en el saldo global');
     else if(r.tipo==='ingreso'&&(m.cambioOrigenId||m.cambioMoneda||m.pagoUsdConvertido||sid||marca==='cambio'))excluir(r,'Ingreso interno por conversión o pago vinculado');
     else if(r.tipo==='gasto'&&r.moneda==='usd'&&(m.cambioMoneda||marca==='cambio'))excluir(r,'Cambio de moneda · no es un gasto');
     else if(r.tipo==='gasto'&&r.moneda==='usd'&&(m.pagoImputadoViaFondo||gastosVinculados.has(r.id))){
@@ -4059,13 +4135,195 @@ function cqDashboardToggleFiltros(){
   if(btn){btn.setAttribute('aria-expanded',String(cqDashboardFiltros.filtrosAbiertos));btn.textContent=(cqDashboardFiltros.filtrosAbiertos?'Ocultar filtros':'Filtros')+((cqDashboardFiltros.anio||cqDashboardFiltros.mes||cqDashboardFiltros.estado!=='impacto')?' •':'');}
 }
 
+// Desglose de ubicación del saldo: no altera cqDashboardCalcular ni escribe en Firebase.
+function cqDashboardDisponibilidad(saldoCentavos,tc){
+  var cuentas=[
+    {tipo:'fondo-pesos',label:'Fondo común $',pesos:true},
+    {tipo:'fondo-usd',label:'Fondo común u$s',pesos:false},
+    {tipo:'santander',label:'Santander $',pesos:true},
+    {tipo:'santander-usd',label:'Santander u$s',pesos:false}
+  ];
+  var tcValido=Number.isFinite(tc)&&tc>0;
+  var total=0,valido=Number.isSafeInteger(saldoCentavos)&&tcValido;
+  var filas=cuentas.map(function(c){
+    var saldo=Number(fondoSaldo(c.tipo));
+    var n=Number.isFinite(saldo)&&(!c.pesos||tcValido)?Math.round((c.pesos?saldo/tc:saldo)*100):null;
+    if(!Number.isSafeInteger(n)){valido=false;n=null;}else{total+=n;}
+    return {label:c.label,pesos:c.pesos,centavos:n};
+  });
+  var disponible=valido&&Number.isSafeInteger(total)&&Number.isSafeInteger(saldoCentavos-total)?saldoCentavos-total:null;
+  return {filas:filas,total:disponible,tc:tcValido?tc:null};
+}
+function cqDashboardDisponibilidadHTML(saldoCentavos){
+  var disp=cqDashboardDisponibilidad(saldoCentavos,getLastTC());
+  var filas=disp.filas.map(function(r){
+    var deduccion=r.centavos===null?null:-r.centavos;
+    return '<div class="dash-availability-row"><span>'+escapeHTML(r.label)+'</span><strong class="'+(deduccion===null?'':cqDashColor(deduccion))+'">'+(deduccion===null?'—':escapeHTML(cqDashSigno(deduccion)))+'</strong></div>';
+  }).join('');
+  var nota=disp.tc===null?'Configurá el tipo de cambio vigente para calcular la disponibilidad.':disp.total===null?'No se pudo calcular la disponibilidad: revisá los saldos de las cuentas.':'Todos los saldos en u$s · TC vigente $'+fmtN(disp.tc,2);
+  return '<div class="dash-card dash-availability"><div class="dash-section">Saldos en cuentas</div>'+filas+
+    '<div class="dash-availability-total"><span>Disponibilidad de los socios</span><strong class="'+(disp.total!==null&&disp.total<0?'dash-neg':'')+'">'+(disp.total===null?'—':escapeHTML(cqDashUSD(disp.total)))+'</strong></div>'+
+    '<div class="dash-availability-note">'+escapeHTML(nota)+'</div></div>';
+}
+
+// CQ 20/12/2026 · Capital en materiales: lectura independiente, no modifica DB, saldos ni sincronización de Caja.
+// La valoración coincide con la empleada por Acopio y el reporte de stock de Pañol.
+function cqDashInventarioTC(v){var n=Number(v);return Number.isFinite(n)&&n>0?n:null;}
+function cqDashInventarioNumero(v){var n=Number(v)||0;if(!Number.isFinite(n))throw new Error('Importe o cantidad inválidos');return n;}
+function cqDashInventarioCentavos(usd){var n=Math.round(usd*100);if(!Number.isSafeInteger(n))throw new Error('Total fuera de rango');return n;}
+function cqDashInventarioLista(v){if(v==null)return [];if(!Array.isArray(v))throw new Error('Formato inesperado');return v;}
+function cqDashboardCalcularAcopios(data){
+  // Documento principal de Acopio: db.acopios. Incluye activos y archivados;
+  // se suma el saldo NETO en USD de cada acopio, con su signo y sin contar backups.
+  if(!data||!data.db||!Array.isArray(data.db.acopios))throw new Error('Documento de Acopio incompatible');
+  var saldo=0,faltantes=0;
+  data.db.acopios.forEach(function(a){
+    if(!a||typeof a!=='object')throw new Error('Acopio inválido');
+    // TC_DEFAULT=1210 en Acopio para registros históricos sin TC general válido.
+    var general=cqDashInventarioTC(parseFloat(a.tc))||1210,pagado=0,consumido=0;
+    var mats=new Map();
+    cqDashInventarioLista(a.mats).forEach(function(m){
+      if(m&&m.id!=null&&!mats.has(String(m.id)))mats.set(String(m.id),m);
+    });
+    cqDashInventarioLista(a.pagos).forEach(function(p){
+      if(!p)throw new Error('Pago inválido');
+      pagado+=cqDashInventarioNumero(p.montoPesos)/(cqDashInventarioTC(p.tcIndividual)||general);
+    });
+    cqDashInventarioLista(a.retiros).forEach(function(r){
+      if(!r)throw new Error('Retiro inválido');
+      var m=mats.get(String(r.matId));
+      if(!m){faltantes++;return;}
+      var tc=cqDashInventarioTC(r.tcIndividual)||cqDashInventarioTC(m.tcIndividual)||general;
+      consumido+=cqDashInventarioNumero(r.qty)*cqDashInventarioNumero(m.precioAcord)/tc;
+    });
+    saldo+=pagado-consumido;
+  });
+  if(faltantes)return {centavos:null,nota:'Acopios: revisar '+faltantes+' retiro(s) sin material asociado.'};
+  return {centavos:cqDashInventarioCentavos(saldo),nota:''};
+}
+function cqDashboardCalcularPanol(data){
+  // Los lotes ya guardan la cantidad restante: no sumar entradas originales ni volver a restar movimientos.
+  if(!data||!Array.isArray(data.lotes))throw new Error('Documento de Pañol incompatible');
+  var usd=0,sinPrecio=0,sinTC=0;
+  data.lotes.forEach(function(l){
+    if(!l)throw new Error('Lote inválido');
+    var cantidad=cqDashInventarioNumero(l.cantidad);
+    if(cantidad<=0)return;
+    var precio=Number(l.precio);
+    if(l.precio==null||l.precio===''||!Number.isFinite(precio)||precio<=0){sinPrecio++;return;}
+    var tc=cqDashInventarioTC(l.tipoCambio);
+    if(!tc){sinTC++;return;}
+    usd+=cantidad*precio/tc;
+  });
+  var notas=[];
+  if(sinPrecio)notas.push(sinPrecio+' lote(s) sin precio positivo');
+  if(sinTC)notas.push(sinTC+' lote(s) con costo sin TC');
+  // Los lotes sin precio no agregan valor. Si un lote con costo no tiene TC, se identifica explícitamente el subtotal.
+  return {centavos:cqDashInventarioCentavos(usd),nota:notas.length?'Pañol: '+notas.join(' · ')+'. No valorizados.':'',parcial:sinTC>0};
+}
+var cqDashInventarioContexto=null;
+var cqDashInventarioEstado={acopios:{estado:'cargando'},panol:{estado:'cargando'}};
+function cqDashboardInventarioContenido(){
+  function fila(k,label){
+    var v=cqDashInventarioEstado[k],importe='—',estado='';
+    if(v.estado==='ok'&&v.centavos!==null){
+      importe=cqDashUSD(v.centavos);
+      if(v.parcial)estado=' · parcial';
+    }else if(v.estado==='cargando')importe='Consultando…';
+    else if(v.estado==='cache')importe='Sin confirmar';
+    else if(v.estado==='error'||v.estado==='ok')importe='No disponible';
+    var clase=v.estado==='ok'&&v.centavos!==null?(v.centavos<0?'dash-neg':'dash-inventory-amount'):'dash-inventory-status';
+    return '<div class="dash-availability-row dash-inventory-row"><span>'+label+'</span><strong class="'+clase+'">'+escapeHTML(importe+estado)+'</strong></div>';
+  }
+  var notas=[cqDashInventarioEstado.acopios.nota,cqDashInventarioEstado.panol.nota].filter(Boolean);
+  return fila('acopios','Disponibilidad de acopios')+fila('panol','Stock en pañol')+
+    (notas.length?'<div class="dash-availability-note dash-inventory-note">'+escapeHTML(notas.join(' · '))+'</div>':'');
+}
+function cqDashboardInventarioHTML(){
+  return '<div class="dash-card dash-inventory"><div class="dash-section">Capital en materiales</div><div id="cq-dash-inventory-body" aria-live="polite">'+cqDashboardInventarioContenido()+'</div></div>';
+}
+function cqDashboardPintarInventario(){
+  var el=document.getElementById('cq-dash-inventory-body');
+  if(el)el.innerHTML=cqDashboardInventarioContenido();
+}
+function cqDashboardDetenerInventario(){
+  var ctx=cqDashInventarioContexto;
+  cqDashInventarioContexto=null;
+  if(ctx)ctx.unsubs.forEach(function(unsub){try{unsub();}catch(e){}});
+  cqDashInventarioEstado={acopios:{estado:'cargando'},panol:{estado:'cargando'}};
+  if(ctx)cqDashboardPintarInventario();
+}
+function cqDashboardIniciarInventario(){
+  var f=window._cqFirebase;
+  if(currentTab!=='dashboard'||document.visibilityState==='hidden'||!window._cqFirebaseReady||!cqCajaRemoteLoaded||!f||!document.getElementById('cq-dash-inventory-body')){
+    if(cqDashInventarioContexto)cqDashboardDetenerInventario();
+    return;
+  }
+  if(cqDashInventarioContexto&&cqDashInventarioContexto.firebase===f)return;
+  cqDashboardDetenerInventario();
+  var ctx={firebase:f,unsubs:[]};
+  cqDashInventarioContexto=ctx;
+  cqDashboardPintarInventario();
+  function vigente(){
+    return cqDashInventarioContexto===ctx&&window._cqFirebase===f&&window._cqFirebaseReady&&currentTab==='dashboard'&&document.visibilityState!=='hidden';
+  }
+  function poner(k,v){
+    if(!vigente())return;
+    cqDashInventarioEstado[k]=v;
+    cqDashboardPintarInventario();
+  }
+  function escuchar(k,col,id,calcular){
+    function error(e){
+      if(!vigente())return;
+      console.warn('Dashboard: no se pudo consultar '+k,e);
+      poner(k,{estado:'error',nota:(k==='acopios'?'Acopios':'Pañol')+': no se pudo consultar Firebase.'});
+    }
+    try{
+      var unsub=f.onSnapshot(f.doc(f.db,col,id),{includeMetadataChanges:true},function(snap){
+        if(!vigente())return;
+        if(snap.metadata&&(snap.metadata.fromCache||snap.metadata.hasPendingWrites)){
+          poner(k,{estado:'cache'});return;
+        }
+        if(!snap.exists()){
+          poner(k,{estado:'error',nota:(k==='acopios'?'Acopios':'Pañol')+': documento no disponible.'});return;
+        }
+        try{
+          var resultado=calcular(snap.data());
+          poner(k,{estado:'ok',centavos:resultado.centavos,nota:resultado.nota,parcial:!!resultado.parcial});
+        }catch(e){
+          console.warn('Dashboard: datos de '+k+' no compatibles',e);
+          poner(k,{estado:'error',nota:(k==='acopios'?'Acopios':'Pañol')+': revisar los datos del módulo.'});
+        }
+      },error);
+      ctx.unsubs.push(unsub);
+    }catch(e){error(e);}
+  }
+  // Sólo mientras Dashboard esté visible: no listeners en otras solapas ni copias a localStorage.
+  escuchar('acopios','acopio_cq','acopio_cq_compartido_v3',cqDashboardCalcularAcopios);
+  escuchar('panol','panol','stock_v1',cqDashboardCalcularPanol);
+}
+document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState==='hidden')cqDashboardDetenerInventario();
+  else cqDashboardIniciarInventario();
+});
+window.addEventListener('pagehide',cqDashboardDetenerInventario);
+window.addEventListener('pageshow',cqDashboardIniciarInventario);
+window.addEventListener('online',function(){
+  if(currentTab==='dashboard'&&cqDashInventarioContexto&&
+    (cqDashInventarioEstado.acopios.estado==='error'||cqDashInventarioEstado.panol.estado==='error')){
+    cqDashboardDetenerInventario();
+  }
+  cqDashboardIniciarInventario();
+});
+
 function renderDashboard(){
   var root=document.getElementById('cq-dash-content');if(!root)return;
   var cfg=DB.dashboardConfig,hoy=cqCajaFechaArgentina(),s=cqDashboardFiltros;
   var rango=document.getElementById('cq-dash-range');
-  if(!cfg){rango.textContent='Capital de CQ expresado en dólares';
+  if(!cfg){cqDashboardDetenerInventario();rango.textContent='Capital de CQ expresado en dólares';
     root.innerHTML='<div class="dash-card dash-empty"><p style="font-weight:750;color:#1C3D35;margin-bottom:8px">Configurá el saldo inicial</p><p>Elegí el importe en dólares y la fecha desde la que querés controlar el capital.</p><button type="button" class="dash-config" style="margin-top:12px" onclick="cqDashboardAbrirConfig()">Configurar saldo inicial</button></div>';return;}
   if(cfg.fecha>hoy){
+    cqDashboardDetenerInventario();
     rango.textContent='Inicio programado · '+fmtFecha(cfg.fecha);
     cqDashboardDatosGrafico=null;
     root.innerHTML='<div class="dash-card dash-start-soon"><div class="dash-section">Inicio programado</div><div class="dash-sub">El Dashboard comenzará el '+escapeHTML(fmtFecha(cfg.fecha))+' con el siguiente saldo inicial:</div><strong>'+escapeHTML(cqDashUSD(Math.round(cfg.saldo*100)))+'</strong><div class="dash-sub">Los movimientos anteriores a esa fecha no se computarán.</div><button type="button" class="dash-config" onclick="cqDashboardAbrirConfig()">Modificar saldo inicial</button></div>';
@@ -4087,8 +4345,8 @@ function renderDashboard(){
   function opt(v,label,selected){return '<option value="'+escapeHTML(v)+'"'+(selected?' selected':'')+'>'+escapeHTML(label)+'</option>';}
   var filas=d.filas.filter(function(r){return (!s.anio||r.fecha.slice(0,4)===s.anio)&&(!s.mes||r.fecha.slice(0,7)===s.mes)&&(s.estado==='todos'||r.estado===s.estado);});
   if(s.estado==='pendiente')filas=d.filas.filter(function(r){return r.estado==='pendiente'&&(!cqDashboardFechaValida(r.fecha)||((!s.anio||r.fecha.slice(0,4)===s.anio)&&(!s.mes||r.fecha.slice(0,7)===s.mes)));});
-  var html=avisos+'<div class="dash-summary"><div class="dash-card dash-hero"><div><small>'+(d.pendientes?'Saldo calculado (parcial)':'Saldo actual')+'</small><strong class="'+(d.saldo<0?'dash-neg':'')+'">'+cqDashUSD(d.saldo)+'</strong><div class="dash-variation '+cqDashColor(delta)+'">'+cqDashSigno(delta)+(variacion?' · '+escapeHTML(variacion):'')+' desde el inicio</div></div><div class="dash-currency">USD</div></div>'+
-    '<div class="dash-grid"><div class="dash-kpi"><small>Saldo inicial</small><strong>'+cqDashUSD(d.saldoInicial)+'</strong></div><div class="dash-kpi"><small>Ingresos</small><strong class="dash-pos">'+cqDashSigno(d.ing)+'</strong></div><div class="dash-kpi"><small>Gastos</small><strong class="dash-neg">'+cqDashSigno(-d.gastos)+'</strong></div></div></div>'+
+  var html=avisos+'<div class="dash-summary"><div class="dash-main"><div class="dash-card dash-hero"><div><small>'+(d.pendientes?'Saldo calculado (parcial)':'Saldo actual')+'</small><strong class="'+(d.saldo<0?'dash-neg':'')+'">'+cqDashUSD(d.saldo)+'</strong><div class="dash-variation '+cqDashColor(delta)+'">'+cqDashSigno(delta)+(variacion?' · '+escapeHTML(variacion):'')+' desde el inicio</div></div><div class="dash-currency">USD</div></div>'+
+    cqDashboardDisponibilidadHTML(d.saldo)+cqDashboardInventarioHTML()+'</div><div class="dash-grid"><div class="dash-kpi"><small>Saldo inicial</small><strong>'+cqDashUSD(d.saldoInicial)+'</strong></div><div class="dash-kpi"><small>Ingresos</small><strong class="dash-pos">'+cqDashSigno(d.ing)+'</strong></div><div class="dash-kpi"><small>Gastos</small><strong class="dash-neg">'+cqDashSigno(-d.gastos)+'</strong></div></div></div>'+
     '<div class="dash-card dash-evolution"><div class="dash-section">Evolución del saldo</div><div class="dash-sub">Saldo acumulado al cierre de cada mes · u$s</div><canvas class="dash-chart" id="cq-dash-chart" role="img" aria-label="Evolución mensual del saldo; consultar detalle mensual para los valores exactos"></canvas>'+
     '<details class="dash-monthly" '+(s.detalleMeses?'open':'')+' ontoggle="cqDashboardFiltros.detalleMeses=this.open"><summary>Detalle mensual</summary><div class="dash-monthrow dash-monthheader"><span>Mes</span><span>Ingresos USD</span><span>Gastos USD</span><span>Saldo USD</span></div>'+
     periodoMeses.slice().reverse().map(function(x){return '<div class="dash-monthrow"><span>'+cqDashMes(x.mes)+'</span><span class="dash-pos">'+(x.ing/100).toLocaleString('es-AR',{maximumFractionDigits:2})+'</span><span class="dash-neg">'+(x.gastos/100).toLocaleString('es-AR',{maximumFractionDigits:2})+'</span><span>'+ (x.saldo/100).toLocaleString('es-AR',{maximumFractionDigits:2})+'</span></div>';}).join('')+'</details></div>'+
@@ -4106,12 +4364,13 @@ function renderDashboard(){
       return '<div class="dash-row"><div><div class="dash-desc">'+escapeHTML(r.desc)+'</div><div class="dash-meta">'+meta+'</div></div><div class="dash-amount '+(r.estado==='impacto'?cqDashColor(r.centavos):'')+'">'+escapeHTML(monto)+'<div class="dash-meta">'+escapeHTML(info)+'</div></div></div>';
     }).join(''):'<div class="dash-empty">No hay movimientos para estos filtros.</div>')+'</div>'+
     (filas.length>s.limite?'<button type="button" class="dash-config dash-more" onclick="cqDashboardMas()">Ver más movimientos</button>':'')+
-    '<div class="dash-foot">Las conversiones, compensaciones y disposiciones de fondos (Retira Juan y Retira Emilio) no alteran el capital. Solo se descuentan gastos registrados en pesos (incluido Retiro socios), divididos por su tipo de cambio. Los gastos cargados directamente en dólares no se descuentan. Caja Chica se descuenta al entregar fondos en pesos, no nuevamente al gastarlos. El saldo superior siempre corresponde al período completo.</div></div>';
+    '<div class="dash-foot">Las conversiones, compensaciones, aportes al Fondo común u$s y disposiciones de fondos (Retira Juan y Retira Emilio) no alteran el capital. Solo se descuentan gastos registrados en pesos (incluido Retiro socios), divididos por su tipo de cambio. Los gastos cargados directamente en dólares no se descuentan. Caja Chica se descuenta al entregar fondos en pesos, no nuevamente al gastarlos. El saldo superior siempre corresponde al período completo.</div></div>';
   root.innerHTML=html;
   var canvas=document.getElementById('cq-dash-chart');
   cqDashboardGrafico(canvas,periodoMeses,inicioPeriodo);
   cqDashboardGraficoFlujos(document.getElementById('cq-dash-flow'),periodoMeses);
   cqDashboardDatosGrafico={meses:periodoMeses,inicial:inicioPeriodo};
+  cqDashboardIniciarInventario();
 }
 var cqDashboardDatosGrafico=null,cqDashboardResizeTimer=null;
 window.addEventListener('resize',function(){
@@ -4140,6 +4399,7 @@ function renderCurrent(){
 // TABS
 // ═══════════════════════════════════════════
 function showTab(t){
+  if(t!=='dashboard')cqDashboardDetenerInventario();
   currentTab=t;
   ['deuda-pesos','deuda-usd','fondo-pesos','fondo-usd','santander','santander-usd','reporte','dashboard','backups'].forEach(function(x){
     document.getElementById('view-'+x).style.display=x===t?'block':'none';
@@ -4167,6 +4427,45 @@ function cqCajaFechaDesdeOffset(offset){
 function cqFmtBackupFecha(fecha){
   var p=String(fecha||'').split('-');
   return p.length===3 ? p[2]+'/'+p[1]+'/'+p[0] : fecha;
+}
+// Exportación de auditoría: lectura exclusiva del servidor; no guarda, restaura ni aplica datos.
+async function cqExportarCajaAuditoria(){
+  var btn=document.getElementById('cq-audit-export-btn');
+  var status=document.getElementById('cq-audit-export-status');
+  function msg(texto,error){if(status){status.textContent=texto;status.style.color=error?'#A52E24':'#376653';}}
+  if(!btn||btn.disabled)return;
+  if(!window._cqFirebaseReady||!window._cqFirebase||!cqCajaRemoteLoaded){
+    msg('Esperá a que Firebase esté conectado y volvé a intentar.',true);return;
+  }
+  if(cqCajaLocalDirty||firebaseSaving||firebaseSavePromise||cqCajaDeferredRemote){
+    msg('Hay cambios pendientes de sincronizar. Esperá la confirmación y volvé a intentar.',true);return;
+  }
+  var f=window._cqFirebase;
+  if(typeof f.getDocFromServer!=='function'){msg('No se pudo verificar la Caja directamente en Firebase.',true);return;}
+  var url=null,a=null;
+  btn.disabled=true;
+  msg('Consultando los movimientos confirmados…',false);
+  try{
+    var snap=await f.getDocFromServer(f.doc(f.db,FIRESTORE_COLLECTION,FIRESTORE_DOC_ID));
+    if(!snap.exists()||!snap.data()||!snap.data().db||(snap.metadata&&snap.metadata.fromCache))throw new Error('Caja no disponible en el servidor');
+    if(cqCajaLocalDirty||firebaseSaving||firebaseSavePromise||cqCajaDeferredRemote)throw new Error('Hay cambios pendientes de sincronizar; volvé a intentar');
+    var remoto=snap.data(), raw=remoto.db, datos={};
+    var claves=['deudaPesos','deudaUsd','fondoPesosMovs','fondoUsdMovs','santanderMovs','santanderUsdMovs','fondoPesosSaldoInicial','fondoUsdSaldoInicial','santanderSaldoInicial','santanderUsdSaldoInicial','lastTC','dashboardConfig'];
+    claves.forEach(function(k){if(Object.prototype.hasOwnProperty.call(raw,k))datos[k]=raw[k];});
+    var salida={formato:'cq-caja-auditoria-v1',exportadoEn:new Date().toISOString(),fuente:'Firebase · lectura directa',revision:remoto.revision==null?null:remoto.revision,db:datos};
+    var blob=new Blob([JSON.stringify(salida,null,2)],{type:'application/json;charset=utf-8'});
+    url=URL.createObjectURL(blob);
+    a=document.createElement('a');
+    a.href=url;a.download='caja-auditoria-'+cqCajaFechaArgentina()+'.json';
+    document.body.appendChild(a);a.click();
+    msg('Descarga generada. Verificá el archivo en Descargas.',false);
+  }catch(e){
+    msg('No se pudo exportar la Caja: '+(e&&e.message?e.message:'intentá nuevamente')+'. No se modificaron datos.',true);
+  }finally{
+    if(a&&a.parentNode)a.parentNode.removeChild(a);
+    if(url)setTimeout(function(){URL.revokeObjectURL(url);},30000);
+    btn.disabled=false;
+  }
 }
 async function cqRenderBackups(){
   var box=document.getElementById('cq-backups-list');
@@ -8555,6 +8854,7 @@ actualizarBotonUsuario();
       if(typeof closeModal==='function') closeModal('modal-tc-global');
       else document.getElementById('modal-tc-global')?.classList.remove('open');
       if(typeof toast==='function') toast('✓ Tipo de cambio actualizado');
+      if(currentTab==='dashboard'&&typeof renderDashboard==='function')setTimeout(renderDashboard,0);
     }catch(e){
       alert('No se pudo guardar el tipo de cambio');
     }
