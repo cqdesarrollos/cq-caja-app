@@ -5200,7 +5200,8 @@ function cqGastosConfigActualCG(){
 }
 function cqObraHabilitadaModuloCG(obra,modulo){
   if(!obra||!obra.id)return false;
-  if(obra.archived===true)return false;
+  // El archivo exclusivo de Gastos no cancela Caja Gerencia.
+  if(obra.archived===true&&modulo!=='cajaGerencia')return false;
   if(String(obra.id)==='oficina')return true;
   var raw=(obra.modulos&&typeof obra.modulos==='object'&&!Array.isArray(obra.modulos))?obra.modulos:null;
   // Compatibilidad: las obras que todavía no tienen permisos individuales heredan
@@ -5214,6 +5215,9 @@ function cqObraIdHabilitadaModuloCG(id,modulo){
   var obra=(cfg&&Array.isArray(cfg.obras))?cfg.obras.find(function(o){return o&&String(o.id)===String(id);}):null;
   return obra?cqObraHabilitadaModuloCG(obra,modulo):true;
 }
+function cqObraArchivadaCG(obra){
+  return !!obra&&(obra.archivedGastos===true||obra.archived===true);
+}
 function cqImputacionObras(includeIds){
   var cfg=cqGastosConfigActualCG();
   if(!cfg||!Array.isArray(cfg.obras))return [];
@@ -5223,7 +5227,7 @@ function cqImputacionObras(includeIds){
   // Una obra destildada deja de ofrecerse para movimientos nuevos, pero si ya estaba
   // asociada a un movimiento histórico puede incluirse mediante includeIds para editarlo.
   return cfg.obras.filter(function(o){
-    if(!o||!o.id||o.archived===true)return false;
+    if(!o||!o.id)return false;
     var id=String(o.id);
     return cqObraHabilitadaModuloCG(o,'cajaGerencia')||conservar.includes(id);
   }).map(function(o){
@@ -5233,31 +5237,72 @@ function cqImputacionObras(includeIds){
       id:id,
       label:id==='oficina'?'Oficina':String(o.label||o.short||o.id),
       short:id==='oficina'?'Oficina':String(o.short||o.label||o.id),
+      archivada:id!=='oficina'&&cqObraArchivadaCG(o),
       historica:!visible&&conservar.includes(id)
     };
   });
 }
+// Agrupación común para los selects de ingresos y comisiones.
+function cqOpcionesObrasAgrupadasCG(obras){
+  function opcion(o){
+    return '<option value="'+escapeHTML(o.id)+'">'+escapeHTML((o.label||o.short||o.id)+(o.historica?' · histórica':''))+'</option>';
+  }
+  function grupo(titulo,arr){return arr.length?'<optgroup label="'+titulo+'">'+arr.map(opcion).join('')+'</optgroup>':'';}
+  return '<option value="">Seleccionar obra...</option>'+
+    grupo('Obras activas',obras.filter(function(o){return !o.archivada;}))+
+    grupo('Obras archivadas',obras.filter(function(o){return o.archivada;}));
+}
+var cqImpArchivoAbiertoCG={gd:false,gf:false};
+var cqImpHistoricasCG={gd:[],gf:[]};
+function cqImpArchivoCuentaCG(prefix){
+  var wrap=document.getElementById(prefix+'-obras');
+  var count=wrap&&wrap.querySelector('.cq-archivo-seleccion-cg');
+  if(!count)return;
+  var n=wrap.querySelectorAll('.cq-archivo-lista-cg [data-id].active').length;
+  count.textContent=n?' · '+n+' sel.':'';
+}
+function cqImpToggleArchivoCG(prefix){
+  var wrap=document.getElementById(prefix+'-obras');
+  var lista=wrap&&wrap.querySelector('.cq-archivo-lista-cg');
+  var btn=wrap&&wrap.querySelector('.cq-archivo-toggle-cg');
+  if(!lista||!btn)return;
+  cqImpArchivoAbiertoCG[prefix]=!cqImpArchivoAbiertoCG[prefix];
+  lista.hidden=!cqImpArchivoAbiertoCG[prefix];
+  btn.setAttribute('aria-expanded',String(cqImpArchivoAbiertoCG[prefix]));
+  btn.querySelector('.cq-archivo-flecha-cg').textContent=cqImpArchivoAbiertoCG[prefix]?'⌃':'⌄';
+}
 function cqRenderObrasDesdeGastos(prefix,existing){
   var wrap=document.getElementById(prefix+'-obras');
   if(!wrap)return;
-  var historicas=(Array.isArray(existing)?existing:[]).map(function(x){return x&&x.obraId;}).filter(Boolean);
+  var historicas=(Array.isArray(existing)?existing:[]).map(function(x){return x&&x.obraId;}).filter(Boolean).map(String);
+  // Sólo las imputaciones originales se conservan si posteriormente se destildó el módulo.
+  historicas=Array.from(new Set(historicas.concat(cqImpHistoricasCG[prefix]||[])));
   var obras=cqImputacionObras(historicas);
 
-  // Conservar selección histórica aunque hoy la obra esté oculta en Caja Gerencia.
   cqImpSel[prefix]=(cqImpSel[prefix]||[]).filter(function(id){
     return obras.some(function(o){return String(o.id)===String(id);});
   });
 
   if(!obras.length){
-    wrap.innerHTML='<div class="combo-empty">Cargando obras desde Gastos…</div>';
+    wrap.innerHTML='<div class="combo-empty">No hay obras habilitadas o se está cargando la configuración de Gastos…</div>';
     return;
   }
 
-  wrap.innerHTML=obras.map(function(o){
+  var activas=obras.filter(function(o){return !o.archivada;});
+  var archivadas=obras.filter(function(o){return o.archivada;});
+  function boton(o){
     var active=cqImpSel[prefix].includes(o.id);
     var label=(o.label||o.short||o.id)+(o.historica?' · histórica':'');
-    return '<button type="button" class="obra-multi-btn'+(active?' active':'')+'" data-id="'+escapeHTML(o.id)+'" onclick="cqImpToggleObra(\''+prefix+'\',\''+String(o.id).replace(/'/g,"\\'")+'\')">'+escapeHTML(label)+'</button>';
-  }).join('');
+    // El id viaja en data-id y no se interpola como código.
+    return '<button type="button" class="obra-multi-btn'+(active?' active':'')+(o.archivada?' cq-obra-archivada-cg':'')+'" data-id="'+escapeHTML(o.id)+'" aria-pressed="'+active+'" onclick="cqImpToggleObra(\''+prefix+'\',this.dataset.id)">'+escapeHTML(label)+'</button>';
+  }
+  var abrir=!!cqImpArchivoAbiertoCG[prefix];
+  // Una imputación histórica archivada se muestra abierta al iniciar la edición.
+  if(historicas.some(function(id){return archivadas.some(function(o){return o.id===id;})&&cqImpSel[prefix].includes(id);})&&Array.isArray(existing))abrir=true;
+  cqImpArchivoAbiertoCG[prefix]=abrir;
+  wrap.innerHTML=(activas.length&&archivadas.length?'<div class="cq-obras-grupo-cg">Obras activas</div>':'')+activas.map(boton).join('')+
+    (archivadas.length?'<div class="cq-archivo-grupo-cg"><button type="button" class="cq-archivo-toggle-cg" aria-expanded="'+abrir+'" aria-controls="'+prefix+'-archivo-obras" onclick="cqImpToggleArchivoCG(\''+prefix+'\')"><span>📦 Obras archivadas <span class="cq-archivo-cuenta-cg">'+archivadas.length+'</span><small class="cq-archivo-seleccion-cg"></small></span><span class="cq-archivo-flecha-cg" aria-hidden="true">'+(abrir?'⌃':'⌄')+'</span></button><div class="cq-archivo-lista-cg" id="'+prefix+'-archivo-obras"'+(abrir?'':' hidden')+'>'+archivadas.map(boton).join('')+'</div></div>':'');
+  cqImpArchivoCuentaCG(prefix);
 
   cqImpRenderReparto(prefix,existing);
   cqAplicarModoOficina(prefix,(existing&&existing.length&&String((existing[0]||{}).obraId)==='oficina')?((document.getElementById(prefix+'-subrubro')||{}).value||''):'');
@@ -6153,6 +6198,8 @@ function cqImpInit(prefix,data){
   var imputacionesExistentes=Array.isArray(data&&data.imputaciones)
     ?data.imputaciones.map(function(x){return String(x.obraId);}).filter(Boolean)
     :[];
+  cqImpHistoricasCG[prefix]=imputacionesExistentes.slice();
+  cqImpArchivoAbiertoCG[prefix]=false;
   var existeOficina=obras.some(function(o){return String(o.id)==='oficina';});
   cqImpSel[prefix]=imputacionesExistentes.length
     ?imputacionesExistentes
@@ -6216,8 +6263,11 @@ function cqImpToggleObra(prefix,id){
   cqImpSel[prefix]=a;
 
   document.querySelectorAll('#'+prefix+'-obras [data-id]').forEach(function(el){
-    el.classList.toggle('active',a.includes(String(el.dataset.id)));
+    var selected=a.includes(String(el.dataset.id));
+    el.classList.toggle('active',selected);
+    el.setAttribute('aria-pressed',String(selected));
   });
+  cqImpArchivoCuentaCG(prefix);
 
   cqImpRenderReparto(prefix);
   cqMaterialesDraft[prefix]=[];
@@ -6228,7 +6278,7 @@ function cqImpToggleObra(prefix,id){
 function cqImpRenderReparto(prefix,existing){
   var wrap=document.getElementById(prefix+'-reparto'), totalEl=document.getElementById(prefix+'-reparto-total');
   if(!wrap||!totalEl)return;
-  var ids=cqImpSel[prefix]||[], obras=cqImputacionObras(), monto=cqImpMonto(prefix);
+  var ids=cqImpSel[prefix]||[], obras=cqImputacionObras(ids), monto=cqImpMonto(prefix);
   if(ids.length<=1){
     wrap.innerHTML='';
     totalEl.innerHTML=ids.length===1?'<span>Se imputará el total a '+((obras.find(function(o){return o.id===ids[0];})||{}).label||ids[0])+'</span><span class="cq-importe-total-destacado">'+fmtP(monto)+'</span>':'<span>Seleccioná una o varias obras.</span>';
@@ -6278,11 +6328,13 @@ function cqImpRead(prefix){
   }
   var ids=cqImpSel[prefix]||[], rubro=document.getElementById(prefix+'-rubro').value||'', subrubro=document.getElementById(prefix+'-subrubro').value||'', comentario=document.getElementById(prefix+'-comentario').value.trim(), monto=cqImpMonto(prefix);
   if(!ids.length)return {error:'Seleccioná una obra u Oficina.'};
+  if(ids.some(function(id){return !cqObraIdHabilitadaModuloCG(id,'cajaGerencia')&&!(cqImpHistoricasCG[prefix]||[]).includes(String(id));}))
+    return {error:'Hay una obra seleccionada que ya no está habilitada en Caja Gerencia. Elegí otra obra.'};
   var esOficina=ids.length===1&&String(ids[0])==='oficina';
   if(esOficina)rubro='ofi';
   if(!rubro)return {error:'Seleccioná un rubro.'};
   if(!subrubro)return {error:'Seleccioná un subrubro.'};
-  var obras=cqImputacionObras(), imputaciones=[];
+  var obras=cqImputacionObras(ids), imputaciones=[];
   if(ids.length===1){
     var o=obras.find(function(x){return x.id===ids[0];})||{};
     imputaciones=[{obraId:ids[0],obra:o.label||ids[0],monto:monto}];
@@ -7876,9 +7928,7 @@ function cqComisionCajaLlenarObras(prefix,data){
   var sel=document.getElementById(prefix+'-comision-obra');if(!sel)return;
   var value=data&&data.comisionCajaObraId?String(data.comisionCajaObraId):sel.value;
   var obras=cqImputacionObras(value?[value]:[]).filter(function(o){return !['oficina','acopio','postobra'].includes(String(o.id));});
-  sel.innerHTML='<option value="">Seleccionar obra...</option>'+obras.map(function(o){
-    return '<option value="'+escapeHTML(String(o.id))+'">'+escapeHTML(String(o.label||o.short||o.id))+'</option>';
-  }).join('');
+  sel.innerHTML=cqOpcionesObrasAgrupadasCG(obras);
   if(value&&obras.some(function(o){return String(o.id)===value;}))sel.value=value;
 }
 function cqComisionCajaNorm(texto){
@@ -8107,13 +8157,13 @@ function cqIngresoRenderObras(data){
   var f=document.getElementById('ing-fin-obra');
   if(g){
     var cur=(data&&data.ingresoGastosObraId)||g.value||'';
-    g.innerHTML='<option value="">Seleccionar obra...</option>'+obras.map(function(o){return '<option value="'+escapeHTML(o.id)+'">'+escapeHTML((o.label||o.short||o.id)+(o.historica?' · histórica':''))+'</option>';}).join('');
+    g.innerHTML=cqOpcionesObrasAgrupadasCG(obras);
     if(cur&&obras.some(function(o){return String(o.id)===String(cur);}))g.value=cur;
   }
   if(f){
     var curF=(data&&data.ingresoFinObraId)||f.value||'';
     var finObras=obras.filter(function(o){return String(o.id)!=='oficina';});
-    f.innerHTML='<option value="">Seleccionar obra...</option>'+finObras.map(function(o){return '<option value="'+escapeHTML(o.id)+'">'+escapeHTML((o.label||o.short||o.id)+(o.historica?' · histórica':''))+'</option>';}).join('');
+    f.innerHTML=cqOpcionesObrasAgrupadasCG(finObras);
     if(curF&&finObras.some(function(o){return String(o.id)===String(curF);}))f.value=curF;
   }
 }
@@ -10545,5 +10595,18 @@ function cqReporteEditar(boton){
 }
 </style>
 
+<style id="cq-obras-archivadas-20261223">
+
+#gd-obras .cq-obras-grupo-cg,#gf-obras .cq-obras-grupo-cg{grid-column:1/-1;color:#748779;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;line-height:1.15}
+.cq-archivo-grupo-cg{grid-column:1/-1;min-width:0;border:1px solid #d9e3e9;border-radius:10px;background:#f5f8f9;overflow:hidden}
+.cq-archivo-toggle-cg{width:100%;border:0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 9px;min-height:32px;background:#e9eff3;color:#5f7282;text-align:left;font-size:11px;font-weight:800;cursor:pointer}
+.cq-archivo-cuenta-cg{display:inline-grid;place-items:center;background:#dce5e9;color:#546b79;border-radius:6px;padding:2px 6px;margin-left:2px;font-size:10px}
+.cq-archivo-seleccion-cg{font-size:9px;font-weight:700}
+.cq-archivo-lista-cg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:7px}
+.cq-archivo-lista-cg[hidden]{display:none!important}
+#gd-obras .obra-multi-btn.cq-obra-archivada-cg:not(.active),#gf-obras .obra-multi-btn.cq-obra-archivada-cg:not(.active){background:#f8fafb!important;border-color:#c8d4db!important;color:#607687!important}
+@media(max-width:599px){.cq-archivo-lista-cg{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:5px}.cq-archivo-toggle-cg{min-height:30px;padding:6px 7px;font-size:10px}}
+
+</style>
 </body>
 </html>
