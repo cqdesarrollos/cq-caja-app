@@ -3137,6 +3137,7 @@ function cqNuevoMovimientoId(){
   }catch(e){rnd=Math.floor(Math.random()*32768);}
   var id=bucket*32768+rnd;
   if(id<=cqLastGeneratedMovementId)id=cqLastGeneratedMovementId+1;
+  while(typeof DB!=='undefined'&&DB&&(cqCajaTieneBaja(DB,id)||cqCajaMovRemoto(DB,id)))id++;
   cqLastGeneratedMovementId=id;
   return id;
 }
@@ -3158,6 +3159,7 @@ function emptyDB(){
     santanderUsdSaldoInicial:0, santanderUsdMovs:[],
     lastTC:0,
     dashboardConfig:null,
+    bajasMovimientos:{},
     activity:[]
   };
 }
@@ -3165,12 +3167,14 @@ function sanitizeDB(s){
   var base=emptyDB(); s=s||{};
   Object.keys(base).forEach(function(k){
     if(k==='dashboardConfig')base[k]=cqDashboardSanitizeConfig(s[k]);
+    else if(k==='bajasMovimientos')base[k]=cqCajaUnirBajas(s[k]);
     else if(Array.isArray(base[k])) base[k]=Array.isArray(s[k])?s[k]:[];
     else {
       var n=parseFloat(s[k]);
       base[k]=Number.isFinite(n)?n:base[k];
     }
   });
+  cqCajaClavesMovimientos().forEach(function(k){base[k]=base[k].filter(function(m){return !m||!cqCajaTieneBaja(base,m.id);});});
   base.activity=(base.activity||[]).slice(0,30);
   var tcGlobal=parseFloat(base.lastTC);
   if(Number.isFinite(tcGlobal)&&tcGlobal>0){
@@ -3182,6 +3186,93 @@ function sanitizeDB(s){
     });
   }
   return base;
+}
+
+// CQ 24/12/2026 — bajas definitivas por ID de Caja Gerencia.
+function cqCajaClavesMovimientos(){return ['deudaPesos','deudaUsd','fondoPesosMovs','fondoUsdMovs','santanderMovs','santanderUsdMovs'];}
+function cqCajaUnirBajas(){
+  var out={};
+  Array.from(arguments).forEach(function(map){
+    if(!map||typeof map!=='object'||Array.isArray(map))return;
+    Object.keys(map).forEach(function(id){
+      if(!id||id==='__proto__'||id==='constructor'||id==='prototype'||!Array.isArray(map[id]))return;
+      out[id]=Array.from(new Set((out[id]||[]).concat(map[id]).filter(Boolean).map(String)));
+    });
+  });
+  return out;
+}
+function cqCajaTieneBaja(db,id){return !!(db&&db.bajasMovimientos&&Object.prototype.hasOwnProperty.call(db.bajasMovimientos,String(id)));}
+function cqCajaMovRemoto(db,id){
+  if(!db||id==null)return null;
+  var keys=cqCajaClavesMovimientos();
+  for(var i=0;i<keys.length;i++){
+    var mov=(Array.isArray(db[keys[i]])?db[keys[i]]:[]).find(function(x){return x&&String(x.id)===String(id);});
+    if(mov)return mov;
+  }
+  return null;
+}
+function cqCajaDestinosGastos(m){
+  if(!m)return [];
+  return Array.from(new Set((Array.isArray(m.imputaciones)?m.imputaciones.map(function(x){return x&&x.obraId;}):[])
+    .concat(Array.isArray(m.gastosObrasPendientes)?m.gastosObrasPendientes:[],m.ingresoGastosObraId||[],m.comisionCajaObraId||[])
+    .filter(Boolean).map(String)));
+}
+function cqCajaIdsActivos(db){
+  return new Set(cqCajaClavesMovimientos().flatMap(function(k){return (Array.isArray(db&&db[k])?db[k]:[]).filter(function(m){return m&&m.id!=null;}).map(function(m){return String(m.id);});}));
+}
+function cqCajaRegistrarBajas(base,local){
+  local.bajasMovimientos=cqCajaUnirBajas(base&&base.bajasMovimientos,local.bajasMovimientos);
+  var locales=cqCajaIdsActivos(local);
+  cqCajaClavesMovimientos().forEach(function(k){
+    ((base&&Array.isArray(base[k]))?base[k]:[]).forEach(function(m){
+      if(!m||m.id==null||locales.has(String(m.id)))return;
+      var id=String(m.id);
+      local.bajasMovimientos=cqCajaUnirBajas(local.bajasMovimientos,{[id]:cqCajaDestinosGastos(m)});
+    });
+  });
+  return local;
+}
+// El borrado del origen y la limpieza de los dos formatos de Gastos se
+// confirman EN LA MISMA transacción. Así gana el borrado aunque un retry
+// haya escrito Gastos después de la primera limpieza.
+async function cqCajaPrepararLimpiezaBajas(tx,f,remote,merged){
+  var porObra=new Map(),bajas=merged.bajasMovimientos||{},remotos=new Map();
+  cqCajaClavesMovimientos().forEach(function(k){(Array.isArray(remote[k])?remote[k]:[]).forEach(function(m){if(m&&m.id!=null)remotos.set(String(m.id),m);});});
+  Object.keys(bajas).forEach(function(id){
+    var anterior=remotos.get(id);
+    if(cqCajaTieneBaja(remote,id)&&!anterior)return;
+    var obras=Array.from(new Set(bajas[id].concat(cqCajaDestinosGastos(anterior))));
+    bajas[id]=obras;
+    obras.forEach(function(obra){
+      if(!porObra.has(obra))porObra.set(obra,new Set());
+      porObra.get(obra).add(id);
+    });
+  });
+  var writes=[];
+  for(var entry of porObra){
+    var obra=entry[0],ids=entry[1],ref=f.doc(f.db,'gastos',obra),snap=await tx.get(ref);
+    if(!snap.exists())continue;
+    var data=snap.data()||{},arr=Array.isArray(data.gastos)?data.gastos:[],items=Object.assign({},data.gastosItems||{}),now=new Date().toISOString();
+    function origen(g,k){
+      if(g&&(g.origen==='cq_caja_chica'||g.cajaChicaMovimientoId))return '';
+      var mid=String(g&&(g.cajaGerenciaMovimientoId||g.cajaMovimientoId)||'');
+      if(ids.has(mid))return mid;
+      for(var id of ids){
+        if([String(k||''),String(g&&g.id||'')].some(function(key){return key==='caja_'+id+'_'+obra||key==='caja_ingreso_'+id||key==='caja_comision_'+id;}))return id;
+      }
+      return '';
+    }
+    var changed=false;
+    function tomb(key,id){
+      if(!key)return;
+      items[key]={id:String(key),activo:false,deletedAt:now,updatedAt:now,origen:'cq_caja_gerencia',cajaMovimientoId:id,cajaGerenciaMovimientoId:id,cajaObraId:obra,cajaGerenciaBajaDefinitiva:true};
+      changed=true;
+    }
+    var restantes=arr.filter(function(g){var id=origen(g,'');if(!id)return true;tomb(g.id,id);return false;});
+    Object.keys(items).forEach(function(k){var id=origen(items[k],k);if(id)tomb(k,id);});
+    if(changed)writes.push({ref:ref,data:Object.assign({},data,{gastos:restantes,gastosItems:items,updatedAt:now,updatedAtIntegraciones:now})});
+  }
+  return writes;
 }
 
 // CQ 30/10/2026 — snapshot REAL, sin referencias compartidas.
@@ -3251,6 +3342,8 @@ function cqCajaLimpiarPendienteSeguro(){
 function cqCajaPendienteAplicadoEnRemoto(p,remoto){
   if(!p||!p.base||!p.local)return true;
   var base=cqCajaSnapshotDB(p.base),loc=cqCajaSnapshotDB(p.local),rem=cqCajaSnapshotDB(remoto||emptyDB());
+  cqCajaRegistrarBajas(base,loc);
+  if(Object.keys(loc.bajasMovimientos).some(function(id){return !cqCajaTieneBaja(rem,id);}))return false;
   var arrays=['deudaPesos','deudaUsd','fondoPesosMovs','fondoUsdMovs','santanderMovs','santanderUsdMovs'];
   for(var i=0;i<arrays.length;i++){
     var k=arrays[i],b=base[k]||[],l=loc[k]||[],r=rem[k]||[];
@@ -3262,7 +3355,7 @@ function cqCajaPendienteAplicadoEnRemoto(p,remoto){
       if(bid&&!lm.has(bid)&&rm.has(bid))return false;
     }
     for(var li=0;li<l.length;li++){
-      var x=l[li],id=String(x&&x.id);if(!id)continue;
+      var x=l[li],id=String(x&&x.id);if(!id||cqCajaTieneBaja(rem,id))continue;
       var previo=bm.get(id);
       var cambio=!previo||JSON.stringify(previo)!==JSON.stringify(x);
       if(cambio){
@@ -3284,7 +3377,10 @@ function cqCajaRebaseLocalSobreRemoto(baseAnterior,localActual,remotoActual){
   var base=cqCajaSnapshotDB(baseAnterior||emptyDB());
   var loc=cqCajaSnapshotDB(localActual||emptyDB());
   var rem=cqCajaSnapshotDB(remotoActual||emptyDB());
+  cqCajaRegistrarBajas(base,loc);
   var out=cqCajaSnapshotDB(rem);
+  out.bajasMovimientos=cqCajaUnirBajas(rem.bajasMovimientos,loc.bajasMovimientos);
+  var remIds=cqCajaIdsActivos(rem);
   var arrays=['deudaPesos','deudaUsd','fondoPesosMovs','fondoUsdMovs','santanderMovs','santanderUsdMovs'];
   arrays.forEach(function(k){
     var b=Array.isArray(base[k])?base[k]:[];
@@ -3300,8 +3396,9 @@ function cqCajaRebaseLocalSobreRemoto(baseAnterior,localActual,remotoActual){
     // Altas o modificaciones locales: aplicar sólo lo que difiere respecto de la base conocida.
     l.forEach(function(x){
       var id=String(x&&x.id);
-      if(!id)return;
+      if(!id||cqCajaTieneBaja(out,id))return;
       var previo=bMap.get(id);
+      if(previo&&!remIds.has(id))return; // edición atrasada de una baja remota
       var cambio=!previo || JSON.stringify(previo)!==JSON.stringify(x);
       if(cambio){
         r=r.filter(function(y){return String(y&&y.id)!==id;});
@@ -3363,7 +3460,7 @@ function renderActividad(){
   }).join('');
 }
 function persist(activityText){
-  DB=sanitizeDB(DB);
+  DB=sanitizeDB(cqCajaRegistrarBajas(cqCajaLastRemoteDB,DB));
   if(activityText){addActivity(activityText);pendingActivity=activityText;}
   cqCajaLocalRevision++;
   cqCajaLocalDirty=true;
@@ -3415,17 +3512,12 @@ async function saveToFirebase(){
         if(!remote.db)throw new Error('CAJA_REMOTA_INVALIDA');
         var remoteDB=cqCajaSnapshotDB(remote.db);
         var remoteRevision=Number(remote.revision)||0;
-        var merged=cqCajaSnapshotDB(localSnapshot);
-        // Si otro dispositivo cambió Caja desde nuestra última base, rebasar únicamente nuestros cambios.
-        // Desde esta versión se usa una revisión monotónica de Firestore; updatedAt queda como fallback para documentos viejos.
-        var remotoCambio=lastRemoteRevision>0
-          ? remoteRevision!==lastRemoteRevision
-          : !!(lastRemoteUpdatedAt&&remote.updatedAt&&remote.updatedAt!==lastRemoteUpdatedAt);
-        if(remotoCambio){
-          merged=cqCajaRebaseLocalSobreRemoto(baseSnapshot,localSnapshot,remoteDB);
-        }
-        savedPayload={db:cqCajaSnapshotDB(merged),updatedAt:new Date().toISOString(),revision:remoteRevision+1,lastActivity:activitySnapshot};
+        // Siempre rebasar: también hay escritores históricos que no cambiaban revision.
+        var merged=cqCajaRebaseLocalSobreRemoto(baseSnapshot,localSnapshot,remoteDB);
+        var limpiezas=await cqCajaPrepararLimpiezaBajas(tx,f,remote.db,merged);
+        savedPayload={...remote,db:cqCajaSnapshotDB(merged),updatedAt:new Date().toISOString(),revision:remoteRevision+1,lastActivity:activitySnapshot};
         tx.set(ref,savedPayload);
+        limpiezas.forEach(function(w){tx.set(w.ref,w.data);});
       });
 
       var confirmado=cqCajaSnapshotDB(savedPayload.db);
@@ -3486,6 +3578,7 @@ async function cqConfirmarCajaAntesDeIntegrar(movId){
   // reponerlo sin depender de una referencia vieja.
   var ids=Array.isArray(movId)?movId:(movId==null?[]:[movId]);
   var esperados=[];
+  var baseAntesConfirmar=cqCajaLastRemoteDB;
   var keys=['deudaPesos','deudaUsd','fondoPesosMovs','fondoUsdMovs','santanderMovs','santanderUsdMovs'];
   ids.forEach(function(id){
     for(var i=0;i<keys.length;i++){
@@ -3509,6 +3602,7 @@ async function cqConfirmarCajaAntesDeIntegrar(movId){
   }
   var ok=await saveToFirebase();
   if(!ok||!esperados.length)return !!ok;
+  if(esperados.some(function(e){return cqCajaTieneBaja(cqCajaLastRemoteDB,e.id)||!cqCajaMovimientoActualPorId(e.id);}))return false;
 
   // CQ 16/12: runTransaction ya confirmó el commit y guardó una copia
   // independiente de SU contenido remoto. Si coincide la versión completa,
@@ -3526,6 +3620,7 @@ async function cqConfirmarCajaAntesDeIntegrar(movId){
     var data=snap.exists()?(snap.data()||{}):{};
     var remoto=data.db?cqCajaSnapshotDB(data.db):null;
     if(contieneTodos(remoto))return true;
+    if(esperados.some(function(e){return cqCajaTieneBaja(remoto,e.id)||(!cqCajaMovRemoto(remoto,e.id)&&cqCajaMovRemoto(baseAntesConfirmar,e.id));}))return false;
 
     console.error('Caja: Firebase confirmó la transacción pero no contiene el movimiento esperado',movId);
 
@@ -4547,6 +4642,8 @@ async function cqRestaurarBackupCaja(id){
       if((remoto.updatedAt||null)!==(actual.updatedAt||null)){
         var er=new Error('CONFLICTO_RESTAURACION'); er.code='CONFLICTO_RESTAURACION'; throw er;
       }
+      backupDB.bajasMovimientos=cqCajaUnirBajas(remoto.db.bajasMovimientos,backupDB.bajasMovimientos);
+      backupDB=sanitizeDB(backupDB);
       nuevoRevision=(Number(remoto.revision)||0)+1;
       tx.set(cajaRef,{
         db:backupDB,
@@ -6424,6 +6521,19 @@ async function cqUpsertGastoObra(obraId,payload,removeOnly){
   if(!obraId||!payload||!payload.id)throw new Error('Falta la obra o el ID del vínculo con Gastos');
   var ref=f.doc(f.db,'gastos',obraId);
   await f.runTransaction(f.db,async function(tx){
+    if(!removeOnly){
+      var origenSnap=await tx.get(f.doc(f.db,FIRESTORE_COLLECTION,FIRESTORE_DOC_ID));
+      var origenDB=origenSnap.exists()&&(origenSnap.data()||{}).db;
+      var mid=String(payload.cajaMovimientoId||payload.cajaGerenciaMovimientoId||'');
+      var origenMov=cqCajaMovRemoto(origenDB,mid);
+      if(!origenMov||cqCajaTieneBaja(origenDB,mid))throw new Error('El movimiento de Caja ya no existe o fue eliminado; no se recreará en Gastos.');
+      var vaAObra=String(payload.id).startsWith('caja_ingreso_')
+        ?origenMov.ingresoGastosAgregar&&String(origenMov.ingresoGastosObraId)===String(obraId)
+        :String(payload.id).startsWith('caja_comision_')
+          ?origenMov.comisionCajaResumen&&String(origenMov.comisionCajaObraId)===String(obraId)
+          :origenMov.imputacionPendienteGastos!==false&&(origenMov.imputaciones||[]).some(function(imp){return imp&&String(imp.obraId)===String(obraId);});
+      if(!vaAObra)throw new Error('Caja ya no imputa este movimiento a esta obra.');
+    }
     var snap=await tx.get(ref);
     var data=snap.exists()?(snap.data()||{}):{gastos:[],financiero:{}};
     var gastos=Array.isArray(data.gastos)?data.gastos.slice():[];
@@ -6448,6 +6558,7 @@ async function cqUpsertGastoObra(obraId,payload,removeOnly){
     // Tombstones: si gastosItems tenia una copia activa, no vuelve a aparecer
     // al abrir la obra, refrescar el reporte o migrar el documento.
     ids.forEach(function(k){
+      if(items[k]&&items[k].cajaGerenciaBajaDefinitiva)return; // un borrado tardío no degrada la baja definitiva
       items[k]={id:k,activo:false,deletedAt:ahora,updatedAt:ahora,
         origen:'cq_caja_gerencia',cajaMovimientoId:movId,cajaObraId:String(obraId)};
     });
@@ -7020,12 +7131,14 @@ async function borrarDeuda(moneda,id){
     if(!await cqEliminarVinculosGastos(mov))return;
     if(!await cqEliminarVinculosMateriales(mov))return;
   }
-  var idx=lista.findIndex(function(x){return x.id===id;});
-  if(idx>=0) lista.splice(idx,1);
+  var listaVigente=deudaList(moneda);
+  var idx=listaVigente.findIndex(function(x){return String(x.id)===String(id);});
+  if(idx>=0) listaVigente.splice(idx,1);
   if(mov&&(mov.cambioMoneda||mov.pagoUsdConvertido||mov.usdPurpose==='cambio'))cqBorrarIngresosCambio(mov.id);
   if(mov&&(mov.aporteFondoUsd||mov.usdPurpose==='aporte'))cqBorrarIngresoAporteFondoUsd(mov.id);
   persist('Se eliminó un movimiento en '+labelDeuda(moneda));
-  toast('Eliminado');renderDeuda(moneda);
+  var confirmado=await cqConfirmarCajaAntesDeIntegrar();
+  toast(confirmado?'Eliminado':'El movimiento quedó pendiente de sincronizar en Caja');renderDeuda(moneda);
   }finally{cqCajaOcultarEliminando();}
 }
 
