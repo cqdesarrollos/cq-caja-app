@@ -5250,7 +5250,7 @@ function cqOpcionesObrasAgrupadasCG(obras){
   function grupo(titulo,arr){return arr.length?'<optgroup label="'+titulo+'">'+arr.map(opcion).join('')+'</optgroup>':'';}
   return '<option value="">Seleccionar obra...</option>'+
     grupo('Obras activas',obras.filter(function(o){return !o.archivada;}))+
-    grupo('Obras archivadas',obras.filter(function(o){return o.archivada;}));
+    grupo('Obras archivadas',obras.filter(function(o){return o.archivada;}).reverse());
 }
 var cqImpArchivoAbiertoCG={gd:false,gf:false};
 var cqImpHistoricasCG={gd:[],gf:[]};
@@ -5289,7 +5289,7 @@ function cqRenderObrasDesdeGastos(prefix,existing){
   }
 
   var activas=obras.filter(function(o){return !o.archivada;});
-  var archivadas=obras.filter(function(o){return o.archivada;});
+  var archivadas=obras.filter(function(o){return o.archivada;}).reverse();
   function boton(o){
     var active=cqImpSel[prefix].includes(o.id);
     var label=(o.label||o.short||o.id)+(o.historica?' · histórica':'');
