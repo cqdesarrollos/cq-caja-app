@@ -2916,6 +2916,20 @@ body{overflow-x:hidden!important}
   <div id="cq-sync-warning-text"></div><div id="cq-sync-conflict-actions" style="display:none;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-s btn-sm" type="button" onclick="cqCajaDescargarPendientes()">Descargar pendientes</button><button class="btn btn-s btn-sm" type="button" onclick="cqCajaRecargarConfirmada()">Recargar versión confirmada</button></div>
 </div>
 <style>#sync-status[data-label]::after{content:attr(data-label)!important}#sync-status.cq-pending:not(.err)::before{background:#F2B84D!important;box-shadow:0 0 0 3px rgba(242,184,77,.18)!important}</style>
+<div id="cq-sync-diag-strip" hidden style="margin:4px 12px 8px;text-align:right">
+  <button type="button" id="cq-sync-diag-button" onclick="cqDiagAbrir()" style="border:1px solid #B9CCC7;background:#EFF5F3;color:#285D52;padding:6px 11px;border-radius:9px;font:inherit;font-size:11px;font-weight:750;cursor:pointer">Ver tiempos de sincronización</button>
+</div>
+<div class="modal-bg" id="modal-sync-diag">
+  <div class="modal" style="max-width:460px">
+    <div class="modal-hd"><span class="modal-ttl">Tiempos de sincronización</span><button type="button" class="modal-x" onclick="closeModal('modal-sync-diag')">×</button></div>
+    <div class="mbody">
+      <div id="cq-sync-diag-main" style="white-space:pre-line;font-size:13px;line-height:1.75;color:var(--green)"></div>
+      <div id="cq-sync-diag-details" style="white-space:pre-line;margin-top:12px;padding:10px;background:#F1F5F3;border-radius:8px;font-size:12px;line-height:1.65;color:#365A50"></div>
+      <p style="font-size:11px;color:#66776F;margin-top:10px">Medición local de la última carga a Gastos. No modifica los movimientos ni envía datos adicionales a Firebase.</p>
+    </div>
+    <div class="mfooter"><button type="button" class="btn btn-s btn-sm" onclick="cqDiagCopiar()">Copiar tiempos</button><button type="button" class="btn btn-p btn-sm" onclick="closeModal('modal-sync-diag')">Cerrar</button></div>
+  </div>
+</div>
 <div class="tabs">
   <button class="tab active" data-c="deuda-pesos" id="tab-deuda-pesos" onclick="showTab('deuda-pesos')">Deuda <span class="tab-curr">$</span></button>
   <button class="tab" data-c="deuda-usd" id="tab-deuda-usd" onclick="showTab('deuda-usd')">Deuda <span class="tab-curr">u$s</span></button>
@@ -3134,6 +3148,80 @@ var FIRESTORE_DOC_ID='gastos_compartidos_v1';
 var firebaseSaving=false, firebaseUnsub=null, saveTimer=null, firebaseSavePromise=null;
 // CQ: las confirmaciones auxiliares no deben forzar reintentos de la transacción de Gastos.
 var cqCajaGastosActivos=0, cqCajaUltimaActividad=0;
+// Diagnóstico local, temporal y separado de DB/journal. Ninguna lectura ni escritura remota extra.
+var cqDiagRegistros=new Map(),cqDiagUltimo=null;
+function cqDiagAhora(){return typeof performance!=='undefined'&&performance.now?performance.now():Date.now();}
+function cqDiagSeg(ms){return Number.isFinite(ms)?(Math.max(0,ms)/1000).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2})+' s':'—';}
+function cqDiagVigente(d){return !!d&&cqDiagRegistros.get(d.id)===d&&!d.fin;}
+function cqDiagDeId(id){var d=cqDiagRegistros.get(String(id));return cqDiagVigente(d)?d:null;}
+function cqDiagDesdeIds(ids){return ids.map(cqDiagDeId).filter(Boolean);}
+function cqDiagInicio(mov,t0,origen){
+  if(!mov||mov.imputacionPendienteGastos!==true||!Array.isArray(mov.imputaciones)||!mov.imputaciones.length)return null;
+  var d={id:String(mov.id),inicio:t0,origen:origen,obras:mov.imputaciones.length,estado:'Guardando en Caja',marcas:{},cajaOps:[],gastosOps:[],verificaciones:[],intentos:0};
+  cqDiagRegistros.set(d.id,d);cqDiagUltimo=d;
+  // Acotar memoria de la sesión.
+  if(cqDiagRegistros.size>20)cqDiagRegistros.delete(cqDiagRegistros.keys().next().value);
+  cqDiagMostrar();return d;
+}
+function cqDiagMarca(d,nombre,estado){
+  if(!cqDiagVigente(d))return;
+  // Las fronteras de la primera fase se conservan incluso si hay otro intento.
+  if(!Number.isFinite(d.marcas[nombre])||nombre==='gastosFin')d.marcas[nombre]=cqDiagAhora();
+  if(estado)d.estado=estado;
+  if(cqDiagUltimo===d)cqDiagMostrar();
+}
+function cqDiagFallo(d,estado){
+  if(!cqDiagVigente(d))return;
+  d.estado=estado;
+  if(cqDiagUltimo===d)cqDiagMostrar();
+}
+function cqDiagTerminar(d){
+  if(!cqDiagVigente(d))return;
+  d.fin=cqDiagAhora();d.estado='Confirmado';
+  if(cqDiagUltimo===d)cqDiagMostrar();
+}
+function cqDiagTextos(d){
+  if(!d)return {main:'Todavía no hay una carga medida.',details:''};
+  var m=d.marcas,fin=d.fin;
+  function tramo(a,b){return Number.isFinite(a)&&Number.isFinite(b)?cqDiagSeg(b-a):'—';}
+  var main=[
+    'Estado: '+d.estado,
+    'Tiempo total: '+(fin?cqDiagSeg(fin-d.inicio):'En curso / sin confirmar'),
+    'Preparación y guardado local: '+tramo(d.inicio,m.local),
+    'Preparación para confirmar Caja: '+tramo(m.local,m.cajaInicio),
+    'Confirmación de Caja: '+tramo(m.cajaInicio,m.cajaFin),
+    'Espera hasta iniciar Gastos: '+tramo(m.cajaFin,m.gastosInicio),
+    'Envío y verificación en Gastos: '+tramo(m.gastosInicio,m.gastosFin),
+    'Guardado de estado y render: '+tramo(m.gastosFin,fin)
+  ].join('\n');
+  var detalles=['Origen: '+d.origen+' · '+d.obras+' imputación'+(d.obras===1?'':'es')];
+  d.cajaOps.forEach(function(o,i){
+    detalles.push('Caja, transacción '+(i+1)+': '+cqDiagSeg(o.duracion)+' · '+o.intentos+' intento(s)'+(Number.isFinite(o.lecturas)?' · lecturas '+cqDiagSeg(o.lecturas):''));
+  });
+  d.gastosOps.forEach(function(o,i){
+    detalles.push('Gastos, escritura '+(i+1)+': '+cqDiagSeg(o.duracion)+' · '+o.intentos+' intento(s)'+(Number.isFinite(o.lecturas)?' · lecturas '+cqDiagSeg(o.lecturas):'')+(o.ok===false?' · falló':''));
+  });
+  d.verificaciones.forEach(function(o,i){detalles.push('Gastos, lectura servidor '+(i+1)+': '+cqDiagSeg(o.duracion)+(o.ok===false?' · falló':'')+(o.coincide===false?' · sin coincidencia':''));});
+  if(d.colaCaja)detalles.push('Espera por otro guardado de Caja: '+cqDiagSeg(d.colaCaja));
+  detalles.push('Las operaciones de varias obras pueden superponerse; no sumar sus tiempos.');
+  return {main:main,details:detalles.join('\n')};
+}
+function cqDiagMostrar(){
+  try{
+    var d=cqDiagUltimo,strip=document.getElementById('cq-sync-diag-strip'),btn=document.getElementById('cq-sync-diag-button');
+    if(!d||!strip||!btn)return;
+    strip.hidden=false;btn.textContent=d.fin?'Última carga: '+cqDiagSeg(d.fin-d.inicio)+' · Ver tiempos':'Sincronización: '+d.estado+' · Ver tiempos';
+    var t=cqDiagTextos(d);
+    document.getElementById('cq-sync-diag-main').textContent=t.main;
+    document.getElementById('cq-sync-diag-details').textContent=t.details;
+  }catch(e){/* Un problema del panel nunca debe detener Caja. */}
+}
+function cqDiagAbrir(){cqDiagMostrar();openModal('modal-sync-diag');}
+function cqDiagCopiar(){
+  var t=cqDiagTextos(cqDiagUltimo),txt=t.main+'\n\n'+t.details;
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(function(){toast('Tiempos copiados');},function(){window.prompt('Copiá estos tiempos',txt);});
+  else window.prompt('Copiá estos tiempos',txt);
+}
 var cqCajaSaveDiferidoHasta=0;
 // CQ 16/10/2026 — cola segura multiusuario.
 // Cada persistencia incrementa una revisión. Si cambia DB mientras una transacción está en vuelo,
@@ -3585,7 +3673,8 @@ function scheduleFirebaseSave(prioritario){
   }
   saveTimer=setTimeout(enviar,450);
 }
-async function saveToFirebase(){
+async function saveToFirebase(diagRefs){
+  diagRefs=Array.isArray(diagRefs)?diagRefs:[];
   if(!window._cqFirebaseReady||!window._cqFirebase||cqCajaConflictoPendiente)return false;
 
   if(!cqCajaRemoteLoaded){
@@ -3597,9 +3686,11 @@ async function saveToFirebase(){
   // Si ya hay un guardado en vuelo, esperar ese guardado y, si mientras tanto hubo otra carga,
   // encadenar automáticamente un segundo guardado. Nunca damos por confirmada una revisión pendiente.
   if(firebaseSavePromise){
+    var esperaCaja=cqDiagAhora();
     return firebaseSavePromise.then(function(ok){
+      diagRefs.forEach(function(d){d.colaCaja=(d.colaCaja||0)+cqDiagAhora()-esperaCaja;});
       if(!ok)return false;
-      return cqCajaLocalDirty?saveToFirebase():true;
+      return cqCajaLocalDirty?saveToFirebase(diagRefs):true;
     });
   }
   clearTimeout(saveTimer);
@@ -3621,8 +3712,14 @@ async function saveToFirebase(){
       setSyncStatus('Sync: guardando...');
       var f=window._cqFirebase;
       var ref=f.doc(f.db,FIRESTORE_COLLECTION,FIRESTORE_DOC_ID);
+      var diagCajaOp={inicio:cqDiagAhora(),intentos:0,lecturas:0};
+      diagRefs.forEach(function(d){d.cajaOps.push(diagCajaOp);});
+      try{
       await f.runTransaction(f.db,async function(tx){
+        diagCajaOp.intentos++;
+        var lecturaInicio=cqDiagAhora();
         var snap=await tx.get(ref);
+        diagCajaOp.lecturas+=cqDiagAhora()-lecturaInicio;
         var remote=snap.exists()?(snap.data()||{}):{};
         if(!remote.db)throw new Error('CAJA_REMOTA_INVALIDA');
         var remoteDB=cqCajaSnapshotDB(remote.db);
@@ -3634,6 +3731,7 @@ async function saveToFirebase(){
         tx.set(ref,savedPayload);
         limpiezas.forEach(function(w){tx.set(w.ref,w.data);});
       });
+      }finally{diagCajaOp.duracion=cqDiagAhora()-diagCajaOp.inicio;}
 
       var confirmado=cqCajaSnapshotDB(savedPayload.db);
       var siguiente=null;
@@ -3693,17 +3791,23 @@ async function saveToFirebase(){
 }
 async function cqConfirmarCajaAntesDeIntegrar(movId){
   clearTimeout(saveTimer);
-  if(cqCajaConflictoPendiente)return false;
   var ids=Array.isArray(movId)?movId:(movId==null?[]:[movId]);
+  var diagRefs=cqDiagDesdeIds(ids);
+  if(cqCajaConflictoPendiente){diagRefs.forEach(function(d){cqDiagFallo(d,'Conflicto de Caja');});return false;}
   var esperados=ids.map(function(id){return {id:id,huella:cqCajaHuellaDatos(cqCajaMovimientoActualPorId(id))};});
-  if(esperados.some(function(e){return !e.huella;}))return false;
-  var ok=await saveToFirebase();
-  if(!ok)return false;
+  if(esperados.some(function(e){return !e.huella;})){diagRefs.forEach(function(d){cqDiagFallo(d,'Movimiento sin confirmar');});return false;}
+  diagRefs.forEach(function(d){cqDiagMarca(d,'cajaInicio','Confirmando Caja');});
+  var ok=await saveToFirebase(diagRefs);
+  if(!ok){diagRefs.forEach(function(d){cqDiagFallo(d,'Caja sin confirmar');});return false;}
   // La transacción ya confirmó el documento. No aceptar un simple ID si la versión cambió.
   var vigente=esperados.every(function(e){
     return !cqCajaTieneBaja(cqCajaLastRemoteDB,e.id)&&cqCajaHuellaDatos(cqCajaMovRemoto(cqCajaLastRemoteDB,e.id))===e.huella&&cqCajaHuellaDatos(cqCajaMovimientoActualPorId(e.id))===e.huella;
   });
   if(!vigente)toast('El movimiento cambió o fue eliminado en otro dispositivo. No se enviará una versión anterior a los módulos.');
+  diagRefs.forEach(function(d){
+    if(vigente)cqDiagMarca(d,'cajaFin','Caja confirmada');
+    else cqDiagFallo(d,'Movimiento cambió; pendiente');
+  });
   return vigente;
 }
 
@@ -6638,13 +6742,19 @@ async function cqUpsertGastoObra(obraId,payload,removeOnly){
   if(!obraId||!payload||!payload.id)throw new Error('Falta la obra o el ID del vínculo con Gastos');
   var ref=f.doc(f.db,'gastos',obraId);
   cqCajaGastosActivos++;
+  var diagGasto=cqDiagDeId(payload.cajaMovimientoId||payload.cajaGerenciaMovimientoId);
+  var diagGastoOp={inicio:cqDiagAhora(),intentos:0,lecturas:0,ok:false};
+  if(diagGasto)diagGasto.gastosOps.push(diagGastoOp);
   try{
   await f.runTransaction(f.db,async function(tx){
+    diagGastoOp.intentos++;
+    var lecturaGastoInicio=cqDiagAhora();
     // Ambas lecturas pertenecen a la MISMA transacción; iniciar en paralelo
     // evita una vuelta extra de red sin debilitar la comprobación del origen.
     var lecturas=removeOnly?[null,await tx.get(ref)]:await Promise.all([
       tx.get(f.doc(f.db,FIRESTORE_COLLECTION,FIRESTORE_DOC_ID)),tx.get(ref)
     ]);
+    diagGastoOp.lecturas+=cqDiagAhora()-lecturaGastoInicio;
     if(!removeOnly){
       var origenSnap=lecturas[0];
       var origenDB=origenSnap.exists()&&(origenSnap.data()||{}).db;
@@ -6705,7 +6815,11 @@ async function cqUpsertGastoObra(obraId,payload,removeOnly){
     data.updatedAt=ahora;
     tx.set(ref,data);
   });
-  }finally{cqCajaGastosActivos--;}
+  diagGastoOp.ok=true;
+  }finally{
+    diagGastoOp.duracion=cqDiagAhora()-diagGastoOp.inicio;
+    cqCajaGastosActivos--;
+  }
 }
 async function cqSyncMovimientoGastos(mov,contexto,oldMov){
   var nuevas=(mov.imputacionPendienteGastos!==false&&Array.isArray(mov.imputaciones))?mov.imputaciones:[];
@@ -7116,6 +7230,7 @@ function openEditDeuda(moneda,id){
   openModal('modal-gasto-deuda');
 }
 async function guardarGastoDeuda(){
+  var diagT0=cqDiagAhora(),diagCarga=null;
   if(!asegurarUsuarioElegido()||!cqCajaEdicionVigente('gd',gdEditId)) return;
   var monto=cqImporteValor(document.getElementById('gd-monto'));
   var desc=(document.getElementById('gd-desc')?document.getElementById('gd-desc').value.trim():'');
@@ -7174,6 +7289,7 @@ async function guardarGastoDeuda(){
     }
     cqGastosRetenerObrasAnteriores(movSync,oldSync);
     toast('✓ Gasto actualizado');
+    diagCarga=cqDiagInicio(movSync,diagT0,labelDeuda(gdMoneda));
     persist(esAporteUsd?('Se modificó un aporte de '+fmtMon(gdMoneda,monto)+' de Deuda u$s a Fondo común u$s'):('Se modificó un gasto de '+fmtMon(gdMoneda,monto)+' en '+labelDeuda(gdMoneda)));
   } else {
     var nuevo=Object.assign({id:cqNuevoMovimientoId(),tipo:'gasto',monto:monto,desc:desc,fecha:fecha,pagador:pagador,creadoPor:CURRENT_USER,creadoAt:new Date().toISOString()},imp,comisionCaja);
@@ -7204,12 +7320,14 @@ async function guardarGastoDeuda(){
     toast(esAporteUsd?'✓ Aporte registrado en Fondo común u$s':(esUsd
       ?(esCambio?'✓ Cambio registrado y pesos distribuidos':'✓ Pago registrado y pesos distribuidos')
       :'✓ Gasto registrado: '+fmtMon(gdMoneda,monto)));
+    diagCarga=cqDiagInicio(movSync,diagT0,labelDeuda(gdMoneda));
     persist(esAporteUsd
       ?('Se registró un aporte de '+fmtMon(gdMoneda,monto)+' desde Deuda u$s a Fondo común u$s')
       :(esUsd
         ?((esCambio?'Se cambió ':'Se registró un pago de ')+fmtMon(gdMoneda,monto)+' equivalente a '+fmtP(fx.total)+' desde '+labelDeuda(gdMoneda))
         :'Se cargó un gasto de '+fmtMon(gdMoneda,monto)+' en '+labelDeuda(gdMoneda)));
   }
+  cqDiagMarca(diagCarga,'local');
   var monedaSync=gdMoneda;
   closeModal('modal-gasto-deuda');renderDeuda(monedaSync);
   if(currentTab==='reporte')renderReporte();
@@ -7989,6 +8107,7 @@ function openEditFondoMov(tipo,id){
 }
 var cqPagoImputadoGuardando=false;
 async function cqGuardarPagoImputadoViaFondo(tipo,anterior,monto,tc,fecha,desc,imp,comision){
+  var cqDiagT0=cqDiagAhora();
   if(cqPagoImputadoGuardando)return;
   cqPagoImputadoGuardando=true;
   try{
@@ -8004,8 +8123,10 @@ async function cqGuardarPagoImputadoViaFondo(tipo,anterior,monto,tc,fecha,desc,i
     var par=cqPagoImputadoActualizar(fuente,anterior,imp,comision,tipo);
     var ix=DB[cfg.movs].findIndex(function(x){return String(x.id)===String(fuente.id);});
     if(ix>=0)DB[cfg.movs][ix]=fuente;else DB[cfg.movs].push(fuente);
+    var diagCarga=cqDiagInicio(par.gasto,cqDiagT0,'Pago vía Fondo común $');
     // One persist call for all three legs of the operation.
     persist('Pago con imputación: '+cfg.fmt(monto)+' → '+fmtP(fuente.totalPesos)+' vía Fondo común $');
+    cqDiagMarca(diagCarga,'local');
     closeModal('modal-gasto-fondo');renderFondo(tipo);renderFondo('fondo-pesos');
     if(currentTab==='reporte')renderReporte();
     if(!await cqConfirmarCajaAntesDeIntegrar([fuente.id,par.ingreso.id,par.gasto.id]))return;
@@ -8028,6 +8149,7 @@ async function cqGuardarPagoImputadoViaFondo(tipo,anterior,monto,tc,fecha,desc,i
   }finally{cqPagoImputadoGuardando=false;}
 }
 async function guardarGastoFondo(){
+  var diagT0=cqDiagAhora(),diagCarga=null;
   if(!asegurarUsuarioElegido()||!cqCajaEdicionVigente('gf',gfEditId)) return;
   var monto=cqImporteValor(document.getElementById('gf-monto'));
   var desc=(document.getElementById('gf-desc')?document.getElementById('gf-desc').value.trim():'');
@@ -8109,6 +8231,7 @@ async function guardarGastoFondo(){
     }
     cqGastosRetenerObrasAnteriores(movSync,oldSync);
     toast('✓ Gasto actualizado');
+    diagCarga=cqDiagInicio(movSync,diagT0,labelFondo(gfTipo));
     persist('Se modificó un gasto de '+cfg.fmt(monto)+' en '+labelFondo(gfTipo));
   } else {
     var nuevo=Object.assign({id:cqNuevoMovimientoId(),tipo:'gasto',monto:monto,desc:desc,fecha:fecha,creadoPor:CURRENT_USER,creadoAt:new Date().toISOString()},imp,comisionCaja);
@@ -8136,12 +8259,14 @@ async function guardarGastoFondo(){
     toast(esCambio
       ?'✓ Cambio registrado y pesos distribuidos'
       :(esPagoUsd?'✓ Pago registrado':'✓ Gasto registrado: '+cfg.fmt(monto)));
+    diagCarga=cqDiagInicio(movSync,diagT0,labelFondo(gfTipo));
     persist(esCambio
       ?('Se cambió '+cfg.fmt(monto)+' equivalente a '+fmtP(fx.total)+' desde '+labelFondo(gfTipo))
       :(esPagoUsd
         ?('Se registró un pago de '+cfg.fmt(monto)+' en '+labelFondo(gfTipo)+' · '+conceptoPagoUsd)
         :'Se cargó un gasto de '+cfg.fmt(monto)+' en '+labelFondo(gfTipo)));
   }
+  cqDiagMarca(diagCarga,'local');
   var tipoSync=gfTipo;
   closeModal('modal-gasto-fondo');renderFondo(tipoSync);
   if(currentTab==='reporte')renderReporte();
@@ -10092,7 +10217,13 @@ function cqReporteEditar(boton){
         if(intento===0||intento===2){
           await cqUpsertGastoObra(imp.obraId,payload,false);
         }
-        if(await cqConfirmarGastoCajaEnObra(mov,imp,desdeServidor))return true;
+        var diagV=cqDiagDeId(mov.id),opV={inicio:cqDiagAhora(),ok:false};
+        if(diagV)diagV.verificaciones.push(opV);
+        try{
+          var confirmado=await cqConfirmarGastoCajaEnObra(mov,imp,desdeServidor);
+          opV.ok=true;opV.coincide=confirmado;
+          if(confirmado)return true;
+        }finally{opV.duracion=cqDiagAhora()-opV.inicio;}
       }catch(e){
         if(e&&e.code==='CQ_GASTOS_VALIDACION')throw e;
         ultimoError=e;
@@ -10143,13 +10274,14 @@ function cqReporteEditar(boton){
     var huella=JSON.stringify([cqCajaHuellaDatos(actual),cqGastosObrasPendientes(actual),Array.from(new Set(anteriores)).sort()]);
     var enCurso=cqGastosEnCurso.get(id);
     if(enCurso&&cqGastosEnCursoHuellas.get(id)===huella)return enCurso;
+    var diagEnCola=cqDiagDeId(id);
     var prev=enCurso||Promise.resolve();
     var tarea=prev.catch(function(){}).then(function(){
       return cqSincronizarGastoCajaVigente(id,contexto,oldMov);
     });
     cqGastosEnCurso.set(id,tarea);cqGastosEnCursoHuellas.set(id,huella);
     function liberar(){if(cqGastosEnCurso.get(id)===tarea){cqGastosEnCurso.delete(id);cqGastosEnCursoHuellas.delete(id);}}
-    tarea.then(function(ok){liberar();if(ok){cqGastosRetryCount.delete(id);if(cqGastosRetryTimers.has(id)){clearTimeout(cqGastosRetryTimers.get(id));cqGastosRetryTimers.delete(id);}}},function(e){liberar();if(!e||e.code!=='CQ_GASTOS_VALIDACION')cqProgramarRetry(id,contexto);});
+    tarea.then(function(ok){liberar();if(ok){cqGastosRetryCount.delete(id);if(cqGastosRetryTimers.has(id)){clearTimeout(cqGastosRetryTimers.get(id));cqGastosRetryTimers.delete(id);}}},function(e){liberar();cqDiagFallo(diagEnCola,'Gastos sin confirmar');if(!e||e.code!=='CQ_GASTOS_VALIDACION')cqProgramarRetry(id,contexto);});
     return tarea;
   };
 
@@ -10157,6 +10289,8 @@ function cqReporteEditar(boton){
     if(cqCajaConflictoPendiente)return false;
     var mov=cqCajaMovimientoActualPorId(id);
     if(!mov)return false;
+    var diagGastos=cqDiagDeId(id);
+    cqDiagMarca(diagGastos,'gastosInicio','Enviando a Gastos');
     var pendientesPrev=cqGastosObrasPendientes(mov);
     var pendientes=cqGastosRetenerObrasAnteriores(mov,oldMov);
     if(JSON.stringify(pendientesPrev)!==JSON.stringify(pendientes))persist();
@@ -10216,9 +10350,10 @@ function cqReporteEditar(boton){
       }
     }
     if(!vigente())return false;
+    cqDiagMarca(diagGastos,'gastosFin','Gastos verificado');
     var actual=cqCajaPatchMovimientoActual(id,{gastosObrasPendientes:[],gastosSyncEstado:noAgregar?'no':'ok',
       gastosSyncAt:new Date().toISOString(),gastosSyncError:''});
-    if(actual){persist();renderCurrent();}
+    if(actual){persist();renderCurrent();if(!noAgregar)cqDiagTerminar(diagGastos);}
     return !!actual;
   }
 
