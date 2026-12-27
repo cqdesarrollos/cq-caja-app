@@ -3153,7 +3153,7 @@ body{overflow-x:hidden!important}
         </section>
         <section class="cq-ctl-panel">
           <div class="cq-ctl-toolbar" style="margin:0 0 6px"><h3 style="margin:0">Conciliación de saldos</h3><button type="button" class="cq-ctl-btn" onclick="cqControlLimpiarSaldos()">Limpiar</button></div>
-          <p class="cq-ctl-note" style="margin-bottom:11px">Ingresá el saldo real: efectivo contado o saldo que ves en Santander, al mismo momento. Si coincide con Caja, queda conciliado. No modifica movimientos ni se guarda al salir.</p>
+          <p class="cq-ctl-note" style="margin-bottom:11px">Ingresá el saldo real: efectivo contado o saldo que ves en Santander, al mismo momento. Las diferencias menores a $1 o u$s 1 se aceptan por redondeo. No modifica movimientos ni se guarda al salir.</p>
           <div class="cq-ctl-balance-grid" id="cq-control-saldos"><div class="cq-ctl-empty">Esperando la base confirmada.</div></div>
         </section>
       </div>
@@ -5218,12 +5218,17 @@ function cqControlComparar(tipo){
   var item=cqCtrlResultado&&cqCtrlResultado.saldos.find(function(x){return x.c.tipo===tipo;});
   var input=document.getElementById('cq-control-real-'+tipo),el=document.getElementById('cq-control-dif-'+tipo);if(!item||!input||!el)return;
   cqCtrlSaldos[tipo]=input.value;var real=cqImporteValor(input),n=cqControlCentavos(real);
+  el.title='';
   if(item.saldo==null){el.textContent='Saldo no calculable';el.className='cq-ctl-diff warn';return;}
   if(!input.value.trim()){el.textContent='Sin conciliar';el.className='cq-ctl-diff';return;}
   if(n==null){el.textContent='Ingresá un importe válido';el.className='cq-ctl-diff warn';return;}
   var dif=n-item.saldo;
-  el.textContent=dif===0?'✓ Coincide':(dif>0?'Sobrante: ':'Faltante: ')+cqControlFormato(item.c,Math.abs(dif));
-  el.className='cq-ctl-diff '+(dif===0?'ok':'bad');
+  // Tolerancia exclusiva de la presentación de conciliación: menos de una
+  // unidad monetaria, sin ajustar saldos, movimientos ni persistencia.
+  var redondeo=Math.abs(dif)<100;
+  el.textContent=dif===0?'✓ Coincide':redondeo?'✓ Coincide (redondeo)':(dif>0?'Sobrante: ':'Faltante: ')+cqControlFormato(item.c,Math.abs(dif));
+  el.title=dif===0?'':(dif>0?'Sobrante: ':'Faltante: ')+cqControlFormato(item.c,Math.abs(dif));
+  el.className='cq-ctl-diff '+(redondeo?'ok':'bad');
 }
 function cqControlLimpiarSaldos(){
   cqCtrlSaldos=Object.create(null);
