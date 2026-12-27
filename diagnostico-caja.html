@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>CQ · Diagnóstico de Caja Gerencia</title>
+<style>
+:root{color-scheme:light;--verde:#285d52;--texto:#193b34;--muted:#60756e;--fondo:#f4f4f0}
+*{box-sizing:border-box}body{font:15px/1.55 system-ui,sans-serif;background:var(--fondo);color:var(--texto);margin:0}
+header{background:#193c34;color:#fff;padding:17px 20px;font-size:15px;font-weight:750}
+main{max-width:650px;margin:auto;padding:20px 15px 30px}h1{font-size:25px;line-height:1.2;margin:4px 0 8px}h2{font-size:17px;margin:0 0 10px}
+section{background:#fff;border:1px solid #d9e3dc;border-radius:14px;padding:16px;margin:14px 0}
+p{margin:8px 0}.muted{color:var(--muted);font-size:13px}.pill{display:inline-block;background:#e6f2ed;border-radius:25px;color:#285d52;font-size:12px;font-weight:700;padding:5px 10px;margin:8px 0}
+button{border:1px solid #285d52;border-radius:10px;padding:13px 14px;color:white;background:var(--verde);font:inherit;font-weight:730;cursor:pointer;width:100%;margin-top:9px}
+button:disabled{background:#98a7a2;border-color:#98a7a2;cursor:default}.warn{color:#a63e36;background:#fbecea;padding:11px;border-radius:8px}
+.big{font-size:30px;font-weight:850;font-variant-numeric:tabular-nums;letter-spacing:-1px}progress{width:100%;height:11px;accent-color:#285d52}progress.high{accent-color:#bf4940}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px 2px;border-bottom:1px solid #e3e9e4;text-align:left}th:nth-child(n+2),td:nth-child(n+2){text-align:right}
+[hidden]{display:none!important}.nums{font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<header>CQ Desarrollos · Gerencia</header>
+<main>
+  <div class="pill">Solo lectura · Etapa 1</div>
+  <h1>Diagnóstico de capacidad</h1>
+  <p class="muted">Este archivo es independiente de Caja Gerencia. No escribe, restaura ni elimina datos en Firebase.</p>
+  <section>
+    <h2>Sesión de Gerencia</h2>
+    <p id="estado" role="status" aria-live="polite">Validando la sesión de Firebase…</p>
+    <button type="button" id="leer" disabled>Medir documento completo</button>
+    <p class="muted">Si no hay una sesión activa, iniciá sesión en Caja Gerencia en este mismo navegador y recargá esta página.</p>
+  </section>
+  <section id="resultado" hidden>
+    <h2>Capacidad de Caja activa</h2>
+    <div class="big" id="porcentaje"></div>
+    <progress id="barra" value="0" max="100" aria-label="Capacidad estimada de Firestore"></progress>
+    <p class="nums" id="bytes"></p>
+    <p class="muted" id="margen"></p>
+    <p class="muted" id="revision"></p>
+    <p id="advertencia" class="warn" hidden></p>
+    <table aria-label="Distribución por cuenta">
+      <thead><tr><th>Cuenta</th><th>Movs.</th><th>KiB</th></tr></thead>
+      <tbody id="cuentas"></tbody>
+    </table>
+    <p class="muted" id="otros"></p>
+    <button type="button" id="descargar" disabled>Descargar respaldo integral JSON</button>
+    <p class="muted">El respaldo incluye el documento completo, con datos internos, actividad y bajas. Conservá el archivo en privado. No es una restauración ni una exportación pública.</p>
+  </section>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { initializeAuth, onAuthStateChanged, browserLocalPersistence, indexedDBLocalPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getFirestore, doc, getDocFromServer, Timestamp, GeoPoint, Bytes, DocumentReference } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+const cfg={
+  apiKey:"AIzaSyAf7vM8Og4jSe7QGHQUK-afvuXka9MCKU8",
+  authDomain:"cq-mano-de-obra.firebaseapp.com",
+  projectId:"cq-mano-de-obra",
+  storageBucket:"cq-mano-de-obra.firebasestorage.app",
+  messagingSenderId:"502127540211",
+  appId:"1:502127540211:web:8daefc75bdaafad412c486"
+};
+const app=initializeApp(cfg);
+const auth=initializeAuth(app,{persistence:[browserLocalPersistence,indexedDBLocalPersistence,browserSessionPersistence]});
+const db=getFirestore(app);
+const users={"emilio@cqgerencia.com":"emilio","juan@cqgerencia.com":"juan"};
+const path=["cq_caja","gastos_compartidos_v1"],limit=1048576;
+const accounts=[["deudaPesos","Deuda $"],["deudaUsd","Deuda u$s"],["fondoPesosMovs","Fondo común $"],["fondoUsdMovs","Fondo común u$s"],["santanderMovs","Santander $"],["santanderUsdMovs","Santander u$s"]];
+const $=id=>document.getElementById(id), enc=new TextEncoder(),fmt=(v,d=1)=>v.toLocaleString("es-AR",{minimumFractionDigits:d,maximumFractionDigits:d});
+let autorizado=null,epoch=0,last=null,busy=false;
+function strSize(v){return enc.encode(v).length+1;}
+function pathSize(p){return 16+p.split("/").reduce((sum,k)=>sum+strSize(k),0);}
+function size(v){
+  if(v===null||typeof v==="boolean")return 1;
+  if(typeof v==="number")return 8;
+  if(typeof v==="string")return strSize(v);
+  if(v instanceof Timestamp||v instanceof Date)return 8;
+  if(v instanceof GeoPoint)return 16;
+  if(v instanceof Bytes)return v.toUint8Array().byteLength;
+  if(v instanceof DocumentReference)return pathSize(v.path);
+  if(Array.isArray(v))return v.reduce((a,c)=>a+size(c),0);
+  if(v&&typeof v==="object"&&(Object.getPrototypeOf(v)===Object.prototype||Object.getPrototypeOf(v)===null))return 32+Object.entries(v).reduce((a,[k,w])=>a+strSize(k)+size(w),0);
+  throw new Error("Tipo de dato no reconocido; no se generará una medición incorrecta.");
+}
+// JSON preserva los valores especiales de Firestore con un registro de rutas.
+// Las rutas se guardan por separado, para no confundirlas con campos de negocio.
+function serializar(v,types,p=[]){
+  if(v instanceof Timestamp){types.push({ruta:p,tipo:"timestamp",segundos:v.seconds,nanosegundos:v.nanoseconds});return null;}
+  if(v instanceof Date){types.push({ruta:p,tipo:"date",valor:v.toISOString()});return null;}
+  if(v instanceof GeoPoint){types.push({ruta:p,tipo:"geopoint",latitud:v.latitude,longitud:v.longitude});return null;}
+  if(v instanceof Bytes){types.push({ruta:p,tipo:"bytes",base64:v.toBase64()});return null;}
+  if(v instanceof DocumentReference){types.push({ruta:p,tipo:"reference",path:v.path});return null;}
+  if(typeof v==="number"&&(!Number.isFinite(v)||Object.is(v,-0))){types.push({ruta:p,tipo:"number",valor:Object.is(v,-0)?"-0":String(v)});return null;}
+  if(v===null||typeof v==="boolean"||typeof v==="string"||typeof v==="number")return v;
+  if(Array.isArray(v))return v.map((x,i)=>serializar(x,types,p.concat(i)));
+  if(v&&typeof v==="object"&&(Object.getPrototypeOf(v)===Object.prototype||Object.getPrototypeOf(v)===null)){
+    const out=Object.create(null);for(const [k,x] of Object.entries(v))out[k]=serializar(x,types,p.concat(k));return out;
+  }
+  throw new Error("Tipo de dato no exportable; no se generará un respaldo incompleto.");
+}
+async function permiso(user){
+  const email=String(user?.email||"").toLowerCase(),key=users[email];
+  if(!key)throw new Error("Esta sesión no corresponde a Emilio o Juan.");
+  const s=await getDocFromServer(doc(db,"cq_operaciones_usuarios",key));
+  const p=s.exists()?s.data():null;
+  if(!p||String(p.email||"").toLowerCase()!==email||!Array.isArray(p.modulos)||!p.modulos.includes("gerencia"))throw new Error("No se pudo comprobar el permiso de Gerencia.");
+  return key;
+}
+function clearResult(){last=null;$("resultado").hidden=true;$("descargar").disabled=true;}
+function error(e){$("estado").textContent="No se pudo completar la lectura. "+String(e?.message||"Intentá nuevamente.");}
+onAuthStateChanged(auth,async user=>{
+  const seq=++epoch;
+  autorizado=null;busy=false;clearResult();$("leer").disabled=true;
+  if(!user){$("estado").textContent="No hay una sesión activa en este navegador.";return;}
+  try{
+    const key=await permiso(user);
+    if(seq!==epoch||auth.currentUser?.uid!==user.uid)return;
+    autorizado=user.uid;$("estado").textContent="Sesión verificada: "+(key==="emilio"?"Emilio":"Juan")+".";
+    $("leer").disabled=false;
+  }catch(e){if(seq===epoch)error(e);}
+},error);
+$("leer").addEventListener("click",async()=>{
+  if(busy||!autorizado||auth.currentUser?.uid!==autorizado)return;
+  const seq=epoch,uid=autorizado;busy=true;clearResult();$("leer").disabled=true;
+  $("estado").textContent="Leyendo directamente desde Firebase…";
+  try{
+    await permiso(auth.currentUser);
+    if(seq!==epoch||auth.currentUser?.uid!==uid)return;
+    const snap=await getDocFromServer(doc(db,...path));
+    if(seq!==epoch||auth.currentUser?.uid!==uid)return;
+    if(!snap.exists()||snap.metadata.fromCache||snap.metadata.hasPendingWrites)throw new Error("El servidor no entregó una copia confirmada.");
+    const raw=snap.data();
+    if(!raw.db||typeof raw.db!=="object"||!accounts.every(([k])=>Array.isArray(raw.db[k])))throw new Error("La estructura recibida no coincide con Caja Gerencia.");
+    const total=pathSize(path.join("/"))+size(raw),ratio=100*total/limit;
+    const types=[],documento=serializar(raw,types);
+    const details=accounts.map(([k,label])=>({cuenta:k,label,movimientos:raw.db[k].length,bytes:size(raw.db[k])}));
+    const stats={bytesEstimados:total,limiteBytes:limit,porcentaje:ratio,documentoDBBytes:size(raw.db),cuentas:details};
+    last={formato:"cq-caja-respaldo-integral-v1",fuente:"Firestore · lectura directa confirmada",ruta:path.join("/"),exportadoEn:new Date().toISOString(),estadisticas:stats,documento,tiposEspeciales:types};
+    $("porcentaje").textContent=fmt(ratio,2)+" %";
+    $("barra").value=Math.min(ratio,100);$("barra").classList.toggle("high",ratio>=85);
+    $("bytes").textContent=fmt(total/1024,2)+" KiB · "+fmt(total,0)+" bytes de 1.048.576";
+    const margin=limit-total;$("margen").textContent=margin>=0?"Margen estimado: "+fmt(margin/1024,2)+" KiB.":"La estimación supera el límite por "+fmt(-margin/1024,2)+" KiB.";
+    $("revision").textContent="Revisión de Caja: "+String(raw.revision??"sin revisión")+" · Documento confirmado por servidor.";
+    $("advertencia").hidden=ratio<85;$("advertencia").textContent="Capacidad elevada. No cargues movimientos de prueba para comprobar el límite. La medición aplica las reglas de tamaño publicadas por Firestore; no es una métrica interna del servidor.";
+    const tb=$("cuentas");tb.replaceChildren();let movs=0,bytesMovs=0;
+    for(const r of details){const tr=document.createElement("tr");movs+=r.movimientos;bytesMovs+=r.bytes;for(const v of [r.label,fmt(r.movimientos,0),fmt(r.bytes/1024,2)]){const td=document.createElement("td");td.textContent=v;tr.append(td);}tb.append(tr);}
+    $("otros").textContent=fmt(movs,0)+" movimientos · Otros campos, nombres y metadatos: "+fmt((total-bytesMovs)/1024,2)+" KiB.";
+    $("resultado").hidden=false;$("descargar").disabled=false;$("estado").textContent="Lectura confirmada. No se modificó ningún dato.";
+  }catch(e){if(seq===epoch)error(e);}
+  finally{if(seq===epoch){busy=false;$("leer").disabled=!autorizado;}}
+});
+$("descargar").addEventListener("click",()=>{
+  if(!last||!autorizado||auth.currentUser?.uid!==autorizado)return;
+  const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Argentina/Cordoba",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(last.exportadoEn));
+  const url=URL.createObjectURL(new Blob([JSON.stringify(last,null,2)],{type:"application/json;charset=utf-8"})),a=document.createElement("a");a.href=url;a.download="caja-respaldo-integral-"+date+".json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+});
+</script>
+</body>
+</html>
