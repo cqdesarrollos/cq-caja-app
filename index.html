@@ -226,7 +226,7 @@ import {
   initializeAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
   setPersistence, browserLocalPersistence, indexedDBLocalPersistence, browserSessionPersistence
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, getDocFromServer, setDoc, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, getDocFromServer, setDoc, onSnapshot, runTransaction, FieldPath, arrayUnion } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const cfg={
   apiKey:"AIzaSyAf7vM8Og4jSe7QGHQUK-afvuXka9MCKU8",
@@ -325,7 +325,7 @@ function expose(profile){
   guard.classList.add("cq-ok");
   // La descarga de Caja empieza DESPUÉS de validar Auth y el permiso Gerencia.
   // La referencia se crea una vez por acceso para descartar respuestas de sesiones anteriores.
-  window._cqFirebase={db,doc,setDoc,getDoc,getDocFromServer,onSnapshot,runTransaction};
+  window._cqFirebase={db,doc,setDoc,getDoc,getDocFromServer,onSnapshot,runTransaction,FieldPath,arrayUnion};
   window._cqFirebaseReady=true;
   setSyncStatus('Sync: cargando...');
   try{showTab(currentTab)}catch(e){console.warn("Caja: primera vista",e);}
@@ -3196,10 +3196,10 @@ function cqDiagTextos(d){
   ].join('\n');
   var detalles=['Origen: '+d.origen+' · '+d.obras+' imputación'+(d.obras===1?'':'es')];
   d.cajaOps.forEach(function(o,i){
-    detalles.push('Caja, transacción '+(i+1)+': '+cqDiagSeg(o.duracion)+' · '+o.intentos+' intento(s)'+(Number.isFinite(o.lecturas)?' · lecturas '+cqDiagSeg(o.lecturas):''));
+    detalles.push('Caja, transacción '+(i+1)+': '+cqDiagSeg(o.duracion)+' · '+o.intentos+' intento(s)'+(Number.isFinite(o.lecturas)?' · lecturas '+cqDiagSeg(o.lecturas):'')+cqDiagEscrituraDetalle(o));
   });
   d.gastosOps.forEach(function(o,i){
-    detalles.push('Gastos, escritura '+(i+1)+': '+cqDiagSeg(o.duracion)+' · '+o.intentos+' intento(s)'+(Number.isFinite(o.lecturas)?' · lecturas '+cqDiagSeg(o.lecturas):'')+(o.ok===false?' · falló':''));
+    detalles.push('Gastos, escritura '+(i+1)+': '+cqDiagSeg(o.duracion)+' · '+o.intentos+' intento(s)'+(Number.isFinite(o.lecturas)?' · lecturas '+cqDiagSeg(o.lecturas):'')+cqDiagEscrituraDetalle(o)+(o.ok===false?' · falló':''));
   });
   d.verificaciones.forEach(function(o,i){detalles.push('Gastos, lectura servidor '+(i+1)+': '+cqDiagSeg(o.duracion)+(o.ok===false?' · falló':'')+(o.coincide===false?' · sin coincidencia':''));});
   if(d.colaCaja)detalles.push('Espera por otro guardado de Caja: '+cqDiagSeg(d.colaCaja));
@@ -3374,6 +3374,132 @@ async function cqCajaPrepararLimpiezaBajas(tx,f,remote,merged){
 // Caja usa documentos completos y rebase multiusuario. DB y la última base remota
 // NUNCA pueden compartir arrays/objetos: si comparten referencias, una carga local
 // modifica también la supuesta base confirmada y el rebase puede descartar esa carga.
+// CQ: plan de escritura incremental. Se calcula después del rebase seguro y
+// dentro de la misma transacción. La base autoritativa sigue siendo el documento remoto.
+function cqMapaPlano(v){
+  if(!v||typeof v!=='object'||Array.isArray(v))return false;
+  var p=Object.getPrototypeOf(v);
+  return p===Object.prototype||p===null;
+}
+function cqIgualExactoFirestore(a,b){
+  if(Object.is(a,b))return true;
+  if(Array.isArray(a)&&Array.isArray(b)){
+    return a.length===b.length&&a.every(function(x,i){return cqIgualExactoFirestore(x,b[i]);});
+  }
+  if(cqMapaPlano(a)&&cqMapaPlano(b)){
+    var ka=Object.keys(a),kb=Object.keys(b);
+    return ka.length===kb.length&&ka.every(function(k){
+      return Object.prototype.hasOwnProperty.call(b,k)&&cqIgualExactoFirestore(a[k],b[k]);
+    });
+  }
+  // Tipos especiales de Firestore (Timestamp, Reference, GeoPoint, etc.):
+  // nunca declarar iguales dos copias distintas por una conversión JSON.
+  return false;
+}
+function cqJsonSeguro(v){
+  if(v===null||typeof v==='string'||typeof v==='boolean')return true;
+  if(typeof v==='number')return Number.isFinite(v);
+  if(Array.isArray(v))return v.every(cqJsonSeguro);
+  return cqMapaPlano(v)&&Object.keys(v).every(function(k){return cqJsonSeguro(v[k]);});
+}
+function cqSoloAltasArray(antes,despues){
+  // arrayUnion es equivalente a la escritura completa SÓLO si se preserva
+  // exactamente el prefijo del array y las altas tienen identidad nueva y única.
+  if(!Array.isArray(antes)||!Array.isArray(despues)||despues.length<=antes.length)return null;
+  var ids=new Set();
+  for(var i=0;i<antes.length;i++){
+    var a=antes[i];
+    if(!a||a.id==null||!cqIgualExactoFirestore(a,despues[i]))return null;
+    ids.add(String(a.id));
+  }
+  var altas=despues.slice(antes.length);
+  if(altas.length>100)return null; // cargas masivas: ruta de campo completo
+  for(var n=0;n<altas.length;n++){
+    var x=altas[n];
+    if(!cqMapaPlano(x)||(typeof x.id!=='string'&&typeof x.id!=='number')||!String(x.id)||ids.has(String(x.id))||!cqJsonSeguro(x))return null;
+    ids.add(String(x.id));
+  }
+  return altas;
+}
+function cqPlanCampo(plan,path,valor,antes,incremental){
+  var altas=incremental?cqSoloAltasArray(antes,valor):null;
+  if(altas){plan.push({path:path,valor:altas,alta:true});}
+  else plan.push({path:path,valor:valor,alta:false});
+}
+function cqPlanCajaIncremental(f,remote,payload,limpiezas){
+  if(!f.FieldPath||!f.arrayUnion||!cqMapaPlano(remote.db)||!cqMapaPlano(payload.db)||limpiezas.length)return null;
+  // Si hay cambios de bajas o campos de una versión desconocida, mantener el
+  // mecanismo íntegro original; no inferir una eliminación mediante un parche.
+  if(!cqIgualExactoFirestore(remote.db.bajasMovimientos,payload.db.bajasMovimientos)&&remote.db.bajasMovimientos!==undefined)return null;
+  var antes=remote.db,despues=payload.db;
+  if(Object.keys(antes).some(function(k){return !Object.prototype.hasOwnProperty.call(despues,k);}))return null;
+  var p=[],movs=new Set(cqCajaClavesMovimientos());
+  Object.keys(despues).forEach(function(k){
+    if(!cqIgualExactoFirestore(antes[k],despues[k])){
+      cqPlanCampo(p,['db',k],despues[k],antes[k],movs.has(k));
+    }
+  });
+  ['updatedAt','revision','lastActivity'].forEach(function(k){cqPlanCampo(p,[k],payload[k],remote[k],false);});
+  return p;
+}
+function cqPlanGastosIncremental(f,antes,despues,ids,existe,removeOnly){
+  if(!existe||removeOnly||!f.FieldPath||!f.arrayUnion)return null;
+  var p=[];
+  cqPlanCampo(p,['gastos'],despues.gastos,antes.gastos,true);
+  if(cqMapaPlano(antes.gastosItems)&&cqMapaPlano(despues.gastosItems)){
+    if(Object.keys(antes.gastosItems).some(function(k){return !Object.prototype.hasOwnProperty.call(despues.gastosItems,k);}))return null;
+    // Los ID de obra pueden llevar puntos. FieldPath conserva el ID literal.
+    // Sólo se escriben los vínculos que el upsert original ya modificaba.
+    if(Array.from(ids).some(function(k){return !k||k.length>400||/^__.*__$/.test(k);}))return null;
+    ids.forEach(function(k){
+      if(!cqIgualExactoFirestore(antes.gastosItems[k],despues.gastosItems[k])){
+        if(!Object.prototype.hasOwnProperty.call(despues.gastosItems,k))return;
+        cqPlanCampo(p,['gastosItems',String(k)],despues.gastosItems[k],antes.gastosItems[k],false);
+      }
+    });
+    // Defensa: cualquier diferencia no prevista usa el guardado completo.
+    var cambiosNoPrevistos=Object.keys(antes.gastosItems).concat(Object.keys(despues.gastosItems)).some(function(k){
+      return !ids.has(k)&&!cqIgualExactoFirestore(antes.gastosItems[k],despues.gastosItems[k]);
+    });
+    if(cambiosNoPrevistos)return null;
+  }else cqPlanCampo(p,['gastosItems'],despues.gastosItems,antes.gastosItems,false);
+  cqPlanCampo(p,['updatedAtIntegraciones'],despues.updatedAtIntegraciones,undefined,false);
+  cqPlanCampo(p,['updatedAt'],despues.updatedAt,undefined,false);
+  return p;
+}
+function cqBytesEstimados(v){
+  // Sólo una estimación JSON para diagnóstico, no bytes medidos del protocolo.
+  try{var t=JSON.stringify(v);return typeof TextEncoder!=='undefined'?new TextEncoder().encode(t).length:t.length;}catch(e){return null;}
+}
+function cqAplicarEscrituraCQ(tx,f,ref,payload,plan,diag){
+  if(!plan||!plan.length||typeof tx.update!=='function'){
+    if(diag){diag.modo='Documento completo';diag.bytesCompleto=cqBytesEstimados(payload);diag.bytesEnviados=diag.bytesCompleto;}
+    tx.set(ref,payload);return;
+  }
+  // Preparar toda la actualización antes de llamar a tx.update. Sigue siendo
+  // una única mutación atómica de este documento, con la versión leída como precondición.
+  var campos=[];
+  plan.forEach(function(p){
+    campos.push(new f.FieldPath(...p.path),p.alta?f.arrayUnion(...p.valor):p.valor);
+  });
+  if(diag){
+    diag.modo=plan.some(function(p){return p.alta;})?'Alta incremental':'Campos modificados';
+    diag.bytesCompleto=cqBytesEstimados(payload);
+    diag.bytesEnviados=cqBytesEstimados(plan);
+  }
+  tx.update(ref,...campos);
+}
+function cqDiagEscrituraDetalle(o){
+  var out=[];
+  if(o.modo)out.push(o.modo);
+  if(Number.isFinite(o.bytesEnviados)&&Number.isFinite(o.bytesCompleto)){
+    out.push('JSON estimado '+Math.round(o.bytesEnviados/1024)+' KB de '+Math.round(o.bytesCompleto/1024)+' KB');
+  }
+  if(Number.isFinite(o.preparacion))out.push('preparación '+cqDiagSeg(o.preparacion));
+  if(Number.isFinite(o.limpieza))out.push('control de bajas '+cqDiagSeg(o.limpieza));
+  if(Number.isFinite(o.commit))out.push('confirmación final '+cqDiagSeg(o.commit));
+  return out.length?' · '+out.join(' · '):'';
+}
 function cqCajaSnapshotDB(s){
   try{
     return sanitizeDB(JSON.parse(JSON.stringify(s||emptyDB())));
@@ -3725,12 +3851,19 @@ async function saveToFirebase(diagRefs){
         var remoteDB=cqCajaSnapshotDB(remote.db);
         var remoteRevision=Number(remote.revision)||0;
         // Siempre rebasar: también hay escritores históricos que no cambiaban revision.
+        var prepararCajaInicio=cqDiagAhora();
         var merged=cqCajaRebaseLocalSobreRemoto(baseSnapshot,localSnapshot,remoteDB);
+        var limpiarCajaInicio=cqDiagAhora();
         var limpiezas=await cqCajaPrepararLimpiezaBajas(tx,f,remote.db,merged);
+        diagCajaOp.limpieza=(diagCajaOp.limpieza||0)+cqDiagAhora()-limpiarCajaInicio;
         savedPayload={...remote,db:cqCajaSnapshotDB(merged),updatedAt:new Date().toISOString(),revision:remoteRevision+1,lastActivity:activitySnapshot};
-        tx.set(ref,savedPayload);
+        var planCaja=cqPlanCajaIncremental(f,remote,savedPayload,limpiezas);
+        cqAplicarEscrituraCQ(tx,f,ref,savedPayload,planCaja,diagRefs.length?diagCajaOp:null);
         limpiezas.forEach(function(w){tx.set(w.ref,w.data);});
+        diagCajaOp.preparacion=(diagCajaOp.preparacion||0)+cqDiagAhora()-prepararCajaInicio;
+        diagCajaOp.ultimoCallback=cqDiagAhora();
       });
+      if(Number.isFinite(diagCajaOp.ultimoCallback))diagCajaOp.commit=cqDiagAhora()-diagCajaOp.ultimoCallback;
       }finally{diagCajaOp.duracion=cqDiagAhora()-diagCajaOp.inicio;}
 
       var confirmado=cqCajaSnapshotDB(savedPayload.db);
@@ -6778,6 +6911,8 @@ async function cqUpsertGastoObra(obraId,payload,removeOnly){
     }
     var snap=lecturas[1];
     var data=snap.exists()?(snap.data()||{}):{gastos:[],financiero:{}};
+    var antesGastos={gastos:data.gastos,gastosItems:data.gastosItems};
+    var prepararGastosInicio=cqDiagAhora();
     var gastos=Array.isArray(data.gastos)?data.gastos.slice():[];
     var items=data.gastosItems&&typeof data.gastosItems==='object'?Object.assign({},data.gastosItems):{};
     var id=String(payload.id),movId=String(payload.cajaMovimientoId||payload.cajaGerenciaMovimientoId||'');
@@ -6813,8 +6948,12 @@ async function cqUpsertGastoObra(obraId,payload,removeOnly){
     data.gastosItems=items;
     data.updatedAtIntegraciones=ahora;
     data.updatedAt=ahora;
-    tx.set(ref,data);
+    var planGastos=cqPlanGastosIncremental(f,antesGastos,data,ids,snap.exists(),removeOnly);
+    cqAplicarEscrituraCQ(tx,f,ref,data,planGastos,diagGasto?diagGastoOp:null);
+    diagGastoOp.preparacion=(diagGastoOp.preparacion||0)+cqDiagAhora()-prepararGastosInicio;
+    diagGastoOp.ultimoCallback=cqDiagAhora();
   });
+  if(Number.isFinite(diagGastoOp.ultimoCallback))diagGastoOp.commit=cqDiagAhora()-diagGastoOp.ultimoCallback;
   diagGastoOp.ok=true;
   }finally{
     diagGastoOp.duracion=cqDiagAhora()-diagGastoOp.inicio;
