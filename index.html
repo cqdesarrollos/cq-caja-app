@@ -2912,13 +2912,39 @@ body{overflow-x:hidden!important}
   </button>
 </div>
 
-<div id="cq-sync-warning" role="status" style="display:none;margin:8px 12px;padding:10px 12px;background:#FFF3DF;border:1px solid #E8CE9B;border-radius:10px;color:#7C5019;font-size:11px;font-weight:700">
+<style id="cq-sync-warning-compact-style">
+#cq-sync-warning{
+  box-sizing:border-box;
+  width:fit-content;
+  max-width:calc(100% - 24px);
+  margin:5px auto 6px;
+  padding:5px 9px;
+  background:#FFF2DB;
+  border:1px solid #E8CE9B;
+  border-radius:8px;
+  color:#80561C;
+  font-size:11px;
+  font-weight:700;
+  line-height:1.35;
+}
+#cq-sync-warning-text{display:flex;align-items:flex-start;gap:6px;overflow-wrap:anywhere}
+#cq-sync-warning-text::before{
+  content:"↑";
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:0 0 14px;
+  width:14px;height:14px;
+  border-radius:50%;
+  background:#F3DFB6;
+  color:#9E681E;
+  font-size:11px;line-height:1;font-weight:800;
+}
+</style>
+<div id="cq-sync-warning" role="status" style="display:none">
   <div id="cq-sync-warning-text"></div><div id="cq-sync-conflict-actions" style="display:none;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-s btn-sm" type="button" onclick="cqCajaDescargarPendientes()">Descargar pendientes</button><button class="btn btn-s btn-sm" type="button" onclick="cqCajaRecargarConfirmada()">Recargar versión confirmada</button></div>
 </div>
 <style>#sync-status[data-label]::after{content:attr(data-label)!important}#sync-status.cq-pending:not(.err)::before{background:#F2B84D!important;box-shadow:0 0 0 3px rgba(242,184,77,.18)!important}</style>
-<div id="cq-sync-diag-strip" hidden style="margin:4px 12px 8px;text-align:right">
-  <button type="button" id="cq-sync-diag-button" onclick="cqDiagAbrir()" style="border:1px solid #B9CCC7;background:#EFF5F3;color:#285D52;padding:6px 11px;border-radius:9px;font:inherit;font-size:11px;font-weight:750;cursor:pointer">Ver tiempos de sincronización</button>
-</div>
 <div class="modal-bg" id="modal-sync-diag">
   <div class="modal" style="max-width:460px">
     <div class="modal-hd"><span class="modal-ttl">Tiempos de sincronización</span><button type="button" class="modal-x" onclick="closeModal('modal-sync-diag')">×</button></div>
@@ -2939,6 +2965,7 @@ body{overflow-x:hidden!important}
   <button class="tab" data-c="santander-usd" id="tab-santander-usd" onclick="showTab('santander-usd')">Cta. Santander <span class="tab-curr">u$s</span></button>
   <button class="tab" data-c="reporte" id="tab-reporte" onclick="showTab('reporte')">📊 Reporte</button>
   <button class="tab" data-c="dashboard" id="tab-dashboard" onclick="showTab('dashboard')">Dashboard</button>
+  <button class="tab" data-c="control-caja" id="tab-control-caja" onclick="showTab('control-caja')">✓ Control de Caja</button>
   <button class="tab" data-c="backups" id="tab-backups" onclick="showTab('backups')">↶ Backups</button>
 </div>
 
@@ -3044,6 +3071,107 @@ body{overflow-x:hidden!important}
       <button type="button" class="dash-config" onclick="cqDashboardAbrirConfig()">⚙ Saldo inicial</button>
     </div>
     <div id="cq-dash-content"></div>
+  </div>
+
+  <!-- CONTROL DE CAJA · sólo lectura de la última base confirmada -->
+  <style id="cq-control-style">
+    #tab-control-caja{background:#E5EFED;color:#285D52;border-color:#CEDFD9}
+    #tab-control-caja.active{background:#285D52;color:white;border-color:#285D52;box-shadow:0 4px 13px #285D5229}
+    #view-control-caja{--ctl-ink:#1C3D35;--ctl-muted:#6B8279;--ctl-border:#DEE7E1;--ctl-green:#21815F;--ctl-red:#A83D39;--ctl-amber:#A66B23;color:var(--ctl-ink);font-size:13px}
+    #view-control-caja *{box-sizing:border-box}
+    .cq-ctl-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:4px 0 15px}
+    .cq-ctl-head h2{font-size:23px;font-weight:850;letter-spacing:-.6px;margin:0 0 4px;line-height:1.15}
+    .cq-ctl-head p,.cq-ctl-note{font-size:11px;line-height:1.5;color:var(--ctl-muted);margin:0}
+    .cq-ctl-read{background:#E5EFED;color:#285D52;padding:6px 9px;border-radius:7px;font-weight:750;white-space:nowrap;font-size:10px}
+    .cq-ctl-panel{background:#fff;border:1px solid var(--ctl-border);border-radius:13px;padding:14px;margin-bottom:12px}
+    .cq-ctl-panel h3{font-size:15px;line-height:1.3;margin:0 0 4px;font-weight:820}
+    .cq-ctl-panel h3 + .cq-ctl-note{margin-bottom:11px}
+    .cq-ctl-status{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+    .cq-ctl-status strong{font-size:16px}
+    .cq-ctl-status-pill{color:var(--ctl-muted);background:#F0F4F2;border-radius:20px;padding:6px 10px;font-size:11px;font-weight:750;white-space:nowrap;max-width:55%;overflow-wrap:anywhere;white-space:normal}
+    .cq-ctl-status-pill.ok,.cq-ctl-positive{color:var(--ctl-green);background:#E5F4ED}
+    .cq-ctl-status-pill.warn,.cq-ctl-warn{color:var(--ctl-amber);background:#FFF1DA}
+    .cq-ctl-status-pill.bad,.cq-ctl-bad{color:var(--ctl-red);background:#FBEAE7}
+    .cq-ctl-status-grid,.cq-ctl-balance-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+    .cq-ctl-stat{padding:10px;border:1px solid var(--ctl-border);border-radius:9px;min-width:0;background:#F8FAF8}
+    .cq-ctl-stat small{display:block;color:var(--ctl-muted);font-size:10px;font-weight:700;margin-bottom:4px}
+    .cq-ctl-stat strong{font-size:17px;line-height:1.3;display:block;overflow-wrap:anywhere}
+    .cq-ctl-stat .cq-ctl-note{margin-top:4px}
+    .cq-ctl-btn{border:1px solid #BFD1CB;border-radius:8px;color:#285D52;background:#EFF5F3;padding:8px 11px;font:inherit;font-weight:750;font-size:11px;cursor:pointer}
+    .cq-ctl-btn:disabled{opacity:.5;cursor:default}
+    .cq-ctl-time{display:flex;justify-content:space-between;align-items:center;gap:9px;margin-top:11px}
+    .cq-ctl-time span{font-weight:750;font-size:12px;overflow-wrap:anywhere}
+    .cq-ctl-account{border:1px solid var(--ctl-border);border-radius:10px;min-width:0;padding:11px}
+    .cq-ctl-account h4{margin:0 0 8px;font-size:12px;font-weight:800;line-height:1.3}
+    .cq-ctl-account label{font-size:10px;color:var(--ctl-muted);display:block;font-weight:700;margin:5px 0 4px}
+    .cq-ctl-money{font-size:18px;font-weight:850;letter-spacing:-.45px;overflow-wrap:anywhere;line-height:1.25;margin:0 0 9px}
+    .cq-ctl-account input{width:100%;min-width:0;border:1px solid #CADBD3;border-radius:7px;background:#FAFCFB;color:var(--ctl-ink);font:inherit;font-size:14px;font-weight:650;padding:9px 6px;text-align:right}
+    .cq-ctl-account input:focus{outline:2px solid #8AC2AB55;border-color:#74A992}
+    .cq-ctl-diff{margin-top:7px;min-height:29px;border-radius:6px;padding:6px 7px;font-size:11px;font-weight:750;background:#F0F4F2;color:var(--ctl-muted);overflow-wrap:anywhere}
+    .cq-ctl-diff.ok{background:#E5F4ED;color:var(--ctl-green)}
+    .cq-ctl-diff.bad{background:#FBEAE7;color:var(--ctl-red)}
+    .cq-ctl-diff.warn{background:#FFF1DA;color:var(--ctl-amber)}
+    .cq-ctl-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:11px 0}
+    .cq-ctl-summary button{border:1px solid transparent;border-radius:9px;padding:8px 4px;text-align:center;font:inherit;cursor:pointer}
+    .cq-ctl-summary button.selected{border-color:currentColor;box-shadow:0 1px 4px #0000000C}
+    .cq-ctl-summary strong{font-size:22px;display:block;font-weight:850;line-height:1.25}
+    .cq-ctl-summary small{font-size:10px;font-weight:750}
+    .cq-ctl-toolbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 0 8px}
+    .cq-ctl-toolbar select{max-width:65%;border:1px solid #CFDCD4;border-radius:8px;background:white;padding:7px;color:var(--ctl-ink);font:inherit;font-size:11px}
+    .cq-ctl-issue{border-top:1px solid var(--ctl-border);padding:11px 0;display:flex;align-items:flex-start;gap:9px;min-width:0}
+    .cq-ctl-issue i{width:8px;height:8px;border-radius:50%;margin-top:5px;flex:0 0 8px;background:#77928B}
+    .cq-ctl-issue i.critical{background:#C34C42}.cq-ctl-issue i.review{background:#D59A3B}
+    .cq-ctl-issue b{display:block;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+    .cq-ctl-issue p{margin:3px 0;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+    .cq-ctl-ref{font-size:10px;color:var(--ctl-muted);overflow-wrap:anywhere;line-height:1.5}
+    .cq-ctl-empty{padding:14px;border-radius:9px;background:#F2F6F3;font-size:12px;line-height:1.5;color:var(--ctl-muted)}
+    .cq-ctl-info{background:#E7F1EF;color:#285D52;border-radius:8px;padding:10px;font-size:11px;line-height:1.5;margin:8px 0}
+    #view-control-caja [hidden]{display:none!important}
+    @media(min-width:850px){.cq-ctl-wrap{display:grid;grid-template-columns:minmax(320px,.9fr) minmax(360px,1.1fr);gap:16px;align-items:start}.cq-ctl-balance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:360px){.cq-ctl-money{font-size:15px}.cq-ctl-account{padding:8px}.cq-ctl-panel{padding:11px}.cq-ctl-status-grid{gap:6px}.cq-ctl-stat{padding:8px}}
+  </style>
+  <div id="view-control-caja" style="display:none">
+    <div class="cq-ctl-head">
+      <div><h2>Control de Caja</h2><p id="cq-control-fuente">Esperando la base confirmada por Firebase.</p></div>
+      <span class="cq-ctl-read">Solo lectura</span>
+    </div>
+    <div class="cq-ctl-wrap">
+      <div>
+        <section class="cq-ctl-panel">
+          <div class="cq-ctl-status"><strong>Estado del sistema</strong><span id="cq-control-firebase" class="cq-ctl-status-pill">Conectando</span></div>
+          <div class="cq-ctl-status-grid">
+            <div class="cq-ctl-stat"><small>Movimientos en Caja</small><strong id="cq-control-movs">—</strong><p class="cq-ctl-note">Base confirmada</p></div>
+            <div class="cq-ctl-stat"><small>Cambios locales pendientes</small><strong id="cq-control-local">—</strong><p class="cq-ctl-note" id="cq-control-local-info">Esperando confirmación</p></div>
+            <div class="cq-ctl-stat"><small>Vínculos por revisar</small><strong id="cq-control-vinculos">—</strong><p class="cq-ctl-note">Según el estado registrado en Caja</p></div>
+            <div class="cq-ctl-stat"><small>Operaciones internas correctas</small><strong id="cq-control-pares">—</strong><p class="cq-ctl-note">Conversión, aporte y retiro vinculados</p></div>
+          </div>
+          <div id="cq-sync-diag-strip" class="cq-ctl-time"><span id="cq-control-ultima-carga">Sin mediciones en esta sesión</span><button type="button" class="cq-ctl-btn" id="cq-sync-diag-button" onclick="cqDiagAbrir()" disabled>Ver tiempos</button></div>
+        </section>
+        <section class="cq-ctl-panel">
+          <div class="cq-ctl-toolbar" style="margin:0 0 6px"><h3 style="margin:0">Conciliación de saldos</h3><button type="button" class="cq-ctl-btn" onclick="cqControlLimpiarSaldos()">Limpiar</button></div>
+          <p class="cq-ctl-note" style="margin-bottom:11px">Ingresá el efectivo contado o saldo bancario del mismo momento. La comparación es temporal y no modifica Caja.</p>
+          <div class="cq-ctl-balance-grid" id="cq-control-saldos"><div class="cq-ctl-empty">Esperando la base confirmada.</div></div>
+        </section>
+      </div>
+      <section class="cq-ctl-panel">
+        <h3>Centro de alertas</h3>
+        <p class="cq-ctl-note">Control de consistencia sobre los movimientos registrados. Las coincidencias no se consideran automáticamente errores.</p>
+        <div class="cq-ctl-summary">
+          <button type="button" id="cq-control-kpi-critical" class="cq-ctl-bad" onclick="cqControlFiltro('critical')"><strong>—</strong><small>Inconsistencias</small></button>
+          <button type="button" id="cq-control-kpi-review" class="cq-ctl-warn" onclick="cqControlFiltro('review')"><strong>—</strong><small>Para revisar</small></button>
+          <button type="button" id="cq-control-kpi-info" class="cq-ctl-positive" onclick="cqControlFiltro('info')"><strong>—</strong><small>Informativos</small></button>
+        </div>
+        <div class="cq-ctl-toolbar">
+          <select id="cq-control-filtro" aria-label="Filtrar alertas" onchange="cqControlFiltro(this.value)">
+            <option value="all">Todas las alertas</option><option value="critical">Inconsistencias</option><option value="review">Para revisar</option><option value="info">Informativos</option>
+            <option value="tc">Tipo de cambio</option><option value="duplicado">Duplicados</option><option value="vinculo">Vínculos</option><option value="contrapartida">Operaciones internas</option><option value="imputacion">Imputaciones</option>
+          </select>
+          <button type="button" class="cq-ctl-btn" onclick="renderControlCaja()">Actualizar vista</button>
+        </div>
+        <div id="cq-control-alertas"><div class="cq-ctl-empty">Esperando la base confirmada.</div></div>
+        <div id="cq-control-mas" hidden style="text-align:center;margin-top:6px"><button class="cq-ctl-btn" type="button" onclick="cqControlVerMas()">Ver más alertas</button></div>
+      </section>
+    </div>
   </div>
 
   <!-- ══════════ BACKUPS ══════════ -->
@@ -3209,8 +3337,11 @@ function cqDiagTextos(d){
 function cqDiagMostrar(){
   try{
     var d=cqDiagUltimo,strip=document.getElementById('cq-sync-diag-strip'),btn=document.getElementById('cq-sync-diag-button');
-    if(!d||!strip||!btn)return;
-    strip.hidden=false;btn.textContent=d.fin?'Última carga: '+cqDiagSeg(d.fin-d.inicio)+' · Ver tiempos':'Sincronización: '+d.estado+' · Ver tiempos';
+    if(!strip||!btn)return;
+    var label=document.getElementById('cq-control-ultima-carga');
+    btn.disabled=!d;btn.textContent='Ver tiempos';
+    if(label)label.textContent=!d?'Sin mediciones en esta sesión':d.fin?'Última carga a Gastos: '+cqDiagSeg(d.fin-d.inicio):d.estado;
+    if(!d)return;
     var t=cqDiagTextos(d);
     document.getElementById('cq-sync-diag-main').textContent=t.main;
     document.getElementById('cq-sync-diag-details').textContent=t.details;
@@ -3741,9 +3872,10 @@ function setSyncStatus(txt,err){
   var box=document.getElementById('cq-sync-warning'),note=document.getElementById('cq-sync-warning-text'),actions=document.getElementById('cq-sync-conflict-actions');
   if(box&&note&&actions){
     if(cqCajaConflictoPendiente){box.style.display='';actions.style.display='flex';}
-    else if(err||cqCajaLocalDirty){box.style.display='';note.textContent=cqCajaLocalDirty?'Hay movimientos locales pendientes de confirmación en Firebase. No cierres la app hasta que se confirme la sincronización.':txt;actions.style.display='none';}
+    else if(err||cqCajaLocalDirty){box.style.display='';note.textContent=cqCajaLocalDirty?(err?'Hay movimientos locales pendientes de confirmación en Firebase. No cierres la app hasta que se confirme la sincronización.':'Guardando… No cierres la app.'):txt;actions.style.display='none';}
     else {box.style.display='none';actions.style.display='none';}
   }
+  if(currentTab==='control-caja')cqControlEstado();
 }
 function escapeHTML(s){
   return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});
@@ -4772,6 +4904,228 @@ window.addEventListener('resize',function(){
   },120);
 });
 
+// CQ Control de Caja: análisis de la copia ya confirmada, sin operaciones de red.
+var cqCtrlCuentas=[
+  {key:'deudaPesos',tipo:'deuda-pesos',label:'Deuda $',ars:true,deuda:true},
+  {key:'deudaUsd',tipo:'deuda-usd',label:'Deuda u$s',ars:false,deuda:true},
+  {key:'fondoPesosMovs',saldo:'fondoPesosSaldoInicial',tipo:'fondo-pesos',label:'Fondo común $',ars:true},
+  {key:'fondoUsdMovs',saldo:'fondoUsdSaldoInicial',tipo:'fondo-usd',label:'Fondo común u$s',ars:false},
+  {key:'santanderMovs',saldo:'santanderSaldoInicial',tipo:'santander',label:'Santander $',ars:true},
+  {key:'santanderUsdMovs',saldo:'santanderUsdSaldoInicial',tipo:'santander-usd',label:'Santander u$s',ars:false}
+];
+var cqCtrlResultado=null,cqCtrlFiltro='all',cqCtrlLimite=20,cqCtrlSaldos=Object.create(null);
+function cqControlNumero(v){return v!=null&&String(v).trim()!==''&&Number.isFinite(Number(v))?Number(v):null;}
+function cqControlCentavos(v){var n=cqControlNumero(v);return n!=null&&Number.isSafeInteger(Math.round(n*100))?Math.round(n*100):null;}
+function cqControlIgualImporte(a,b){var aa=cqControlCentavos(a),bb=cqControlCentavos(b);return aa!=null&&bb!=null&&Math.abs(aa-bb)<=1;}
+function cqControlMovs(db){
+  var out=[];if(!db)return out;
+  cqCtrlCuentas.forEach(function(c){
+    (Array.isArray(db[c.key])?db[c.key]:[]).forEach(function(m,i){if(m&&typeof m==='object')out.push({m:m,c:c,ref:c.key+':'+i,id:m.id==null?'':String(m.id)});});
+  });return out;
+}
+function cqControlNormal(v){return String(v||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');}
+function cqControlEsVinculado(m){return !!(m.cambioOrigenId||m.aporteOrigenId||m.retiroOrigenId||m.pagoImputadoOrigenId||m.cambioMoneda||m.pagoUsdConvertido||m.aporteFondoUsd||m.aporteDesdeDeudaUsd||m.retiroSocios||m.pagoImputadoViaFondo||m.tipo==='retiro_socio'||m.usdPurpose==='aporte'||m.usdPurpose==='cambio');}
+function cqControlSaldo(db,c){
+  var actual=cqControlCentavos(db[c.saldo]),valido=actual!=null;
+  var movs=Array.isArray(db[c.key])?db[c.key]:[];
+  movs.forEach(function(m){var n=cqControlCentavos(m&&m.monto);if(!m||n==null||!['gasto','ingreso'].includes(m.tipo)){valido=false;return;}actual=(actual||0)+(m.tipo==='ingreso'?n:-n);});
+  return valido?actual:null;
+}
+function cqControlAnalizar(db){
+  var rows=cqControlMovs(db),issues=[],porId=new Map(),huellas=new Map(),sync=new Set(),paresTotal=0,paresOk=0;
+  var children={cambio:new Map(),aporte:new Map(),retiro:new Map(),pago:new Map()};
+  function add(level,cat,title,detail,rs){issues.push({level:level,cat:cat,title:title,detail:detail,rows:rs||[]});}
+  function index(map,key,r){if(key==null||String(key)==='')return;key=String(key);if(!map.has(key))map.set(key,[]);map.get(key).push(r);}
+  function countPair(ok,title,detail,rs,review){
+    paresTotal++;
+    if(ok)paresOk++;else add(review?'review':'critical','contrapartida',title,detail,rs);
+  }
+  function suma(rs){var n=0;for(var r of rs){var x=cqControlCentavos(r.m.monto);if(x==null)return null;n+=x;}return n;}
+  function esGasto(r){return r.m.tipo==='gasto'||(r.c.deuda&&!r.m.tipo);}
+  rows.forEach(function(r){
+    var m=r.m;
+    if(r.id)index(porId,r.id,r);
+    else add('critical','datos','Movimiento sin ID','No se puede identificar un vínculo de forma segura.',[r]);
+    var monto=cqControlCentavos(m.monto);
+    if(monto==null||monto<=0)add('critical','datos','Importe inválido','El importe registrado no es numérico o no es positivo.',[r]);
+    if(!r.c.deuda&&!['gasto','ingreso'].includes(m.tipo))add('critical','datos','Tipo de movimiento inválido','La cuenta necesita identificar un ingreso o egreso.',[r]);
+    if(r.c.deuda&&!['Emilio','Juan'].includes(m.pagador))add('review','datos','Socio no identificado','Revisar el pagador de la partida de deuda.',[r]);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(m.fecha||'')))add('review','datos','Fecha no válida','Revisá la fecha del movimiento.',[r]);
+    if(r.c.ars&&(!r.c.deuda||esGasto(r))&&!cqCajaTCValido(m.tc))add('review','tc','Falta tipo de cambio histórico','No usar el tipo de cambio actual para resolver esta diferencia.',[r]);
+    index(children.cambio,m.cambioOrigenId,r);index(children.aporte,m.aporteOrigenId,r);index(children.retiro,m.retiroOrigenId,r);index(children.pago,m.pagoImputadoOrigenId,r);
+    // Coincidencias sólo dentro de la misma cuenta, moneda y día. No comparar
+    // contrapartidas ni pagos vinculados: son operaciones legítimamente repetidas.
+    var desc=cqControlNormal(m.imputacionComentario||m.desc||m.imputacionSubrubroLabel);
+    if(r.id&&desc&&monto>0&&!cqControlEsVinculado(m)&&m.fecha){
+      var imps=(Array.isArray(m.imputaciones)?m.imputaciones:[]).filter(Boolean).map(function(x){return [String(x.obraId||''),cqControlCentavos(x.monto)];}).sort(function(a,b){return a[0].localeCompare(b[0]);});
+      var key=JSON.stringify([r.c.key,m.fecha,m.tipo||'gasto',monto,desc,m.pagador||'',m.imputacionRubro||'',m.imputacionSubrubro||'',imps]);
+      index(huellas,key,r);
+    }
+    var arsGasto=esGasto(r)&&(r.c.ars||(!r.c.deuda&&m.usdPurpose==='imputacion'&&!m.pagoImputadoViaFondo));
+    var imps=Array.isArray(m.imputaciones)?m.imputaciones:[],quiereGastos=arsGasto&&m.imputacionPendienteGastos!==false&&(m.imputacionPendienteGastos===true||imps.length>0);
+    var retirar=Array.isArray(m.gastosObrasPendientes)&&m.gastosObrasPendientes.length>0;
+    if(quiereGastos){
+      var esperado=r.c.ars?monto:cqControlCentavos(m.totalPesos);
+      var total=0,idsImps=new Set(),mala=!imps.length;
+      imps.forEach(function(i){
+        var v=cqControlCentavos(i&&i.monto),id=String(i&&i.obraId||'');
+        if(!id||v==null||v<=0||idsImps.has(id))mala=true;
+        if(id)idsImps.add(id);if(v!=null)total+=v;
+      });
+      if(mala||esperado==null||Math.abs(total-esperado)>1)add('critical','imputacion','Imputación incompleta o desbalanceada','La obra y la suma de los importes deberían coincidir con la salida.',[r]);
+    }else if(arsGasto&&!cqControlEsVinculado(m)&&!m.cajaChicaIngreso&&!m.panolAgregar&&!m.comisionCajaResumen&&!quiereGastos){
+      add('info','imputacion','Gasto sin envío a Gastos','Puede ser una decisión válida. Sólo revisar si debía imputarse a una obra.',[r]);
+    }
+    var destinos=[];
+    if(quiereGastos||retirar)destinos.push(['Gastos',m.gastosSyncEstado]);
+    if(m.materialesAgregar===true)destinos.push(['Materiales',m.materialesSyncEstado]);
+    if(m.panolAgregar===true)destinos.push(['Pañol',m.panolSyncEstado]);
+    if(m.cajaChicaIngreso===true)destinos.push(['Caja Chica',m.cajaChicaSyncEstado]);
+    if(m.comisionCajaResumen===true)destinos.push(['Comisión',m.comisionCajaSyncEstado]);
+    if(m.ingresoGastosAgregar===true)destinos.push(['Ingreso a Gastos',m.ingresoGastosSyncEstado]);
+    if(m.ingresoFinAgregar===true)destinos.push(['Resumen financiero',m.ingresoFinSyncEstado]);
+    if(m.ingresoGastosVentaAplicar===true)destinos.push(['Estado de venta',m.ingresoGastosVentaSyncEstado]);
+    var noConfirmados=destinos.filter(function(d){return d[1]!=='ok'||(d[0]==='Gastos'&&retirar);});
+    if(noConfirmados.length){
+      sync.add(r.ref);
+      var errores=noConfirmados.filter(function(d){return d[1]==='error';});
+      add('review','vinculo',errores.length?'Vínculo con error registrado':'Vínculo pendiente de confirmar',noConfirmados.map(function(d){return d[0]+': '+(d[1]==='ok'?'obra anterior pendiente':d[1]||'sin estado');}).join(' · '),[r]);
+    }
+  });
+  porId.forEach(function(rs,id){if(rs.length>1)add('critical','duplicado','ID repetido','El mismo identificador aparece en '+rs.length+' registros. No eliminar automáticamente.',rs);});
+  huellas.forEach(function(rs){if(rs.length>1&&new Set(rs.map(function(r){return r.id;})).size>1)add('review','duplicado','Posible gasto o ingreso duplicado','Coinciden fecha, cuenta, importe, concepto e imputación. Pueden ser operaciones reales distintas.',rs);});
+  // Las contrapartidas se verifican por identidad explícita, nunca sólo por importe.
+  rows.forEach(function(r){
+    var m=r.m,id=r.id;if(!id||r.c.ars||!esGasto(r))return;
+    if(m.pagoImputadoViaFondo===true){
+      var ch=children.pago.get(id)||[],ing=ch.filter(function(x){return x.c.key==='fondoPesosMovs'&&x.m.tipo==='ingreso';}),g=ch.filter(function(x){return x.c.key==='fondoPesosMovs'&&x.m.tipo==='gasto';});
+      var ok=ch.length===2&&ing.length===1&&g.length===1&&cqControlIgualImporte(ing[0].m.monto,m.totalPesos)&&cqControlIgualImporte(g[0].m.monto,m.totalPesos)
+        &&(!m.pagoImputadoIngresoId||String(m.pagoImputadoIngresoId)===ing[0].id)&&(!m.pagoImputadoGastoId||String(m.pagoImputadoGastoId)===g[0].id);
+      countPair(ok,'Pago imputado sin contrapartida completa','Debe tener un ingreso y un gasto en Fondo común $ por el total convertido.',[r].concat(ch));return;
+    }
+    if(r.c.key==='deudaUsd'&&(m.aporteFondoUsd===true||m.usdPurpose==='aporte')){
+      var ap=children.aporte.get(id)||[],okAp=ap.length===1&&ap[0].c.key==='fondoUsdMovs'&&ap[0].m.tipo==='ingreso'&&cqControlIgualImporte(ap[0].m.monto,m.monto);
+      countPair(okAp,'Aporte con contrapartida faltante o desigual','Deuda u$s → Fondo común u$s debe coincidir por ID e importe.',[r].concat(ap));return;
+    }
+    if(m.retiroSocios===true&&!r.c.deuda){
+      var rt=children.retiro.get(id)||[],okRt=cqControlCentavos(m.monto)>0&&rt.length===1&&rt[0].c.key==='deudaUsd'&&rt[0].m.tipo==='retiro_socio'&&rt[0].m.retiroCuenta===r.c.tipo&&rt[0].m.pagador===m.retiroSocio&&cqControlIgualImporte(rt[0].m.monto,Math.round(cqControlCentavos(m.monto)/2)/100);
+      countPair(okRt,'Disposición de fondos sin deuda vinculada correcta','La deuda del socio debe ser la mitad de la disposición.',[r].concat(rt));return;
+    }
+    if(m.cambioMoneda===true||m.pagoUsdConvertido===true||m.usdPurpose==='cambio'){
+      var ch2=children.cambio.get(id)||[],exp=cqControlCentavos(m.totalPesos);
+      if(exp==null&&cqCajaTCValido(m.tc)&&cqControlNumero(m.monto)!=null)exp=cqControlCentavos(Number(m.monto)*Number(m.tc));
+      var sum=suma(ch2),dest=new Set(ch2.map(function(x){return x.c.key;}));
+      var ok2=ch2.length>0&&ch2.length===dest.size&&ch2.every(function(x){return ['fondoPesosMovs','santanderMovs'].includes(x.c.key)&&x.m.tipo==='ingreso';})&&exp!=null&&sum!=null&&Math.abs(exp-sum)<=1;
+      if(ok2&&m.fxFondo!=null&&m.fxBanco!=null){
+        var f=suma(ch2.filter(function(x){return x.c.key==='fondoPesosMovs';})),b=suma(ch2.filter(function(x){return x.c.key==='santanderMovs';}));
+        ok2=f!=null&&b!=null&&cqControlCentavos(m.fxFondo)!=null&&cqControlCentavos(m.fxBanco)!=null&&Math.abs(f-cqControlCentavos(m.fxFondo))<=1&&Math.abs(b-cqControlCentavos(m.fxBanco))<=1;
+      }
+      countPair(ok2,'Conversión sin contrapartida completa','Los ingresos vinculados en pesos no coinciden con el total convertido o con su distribución.',[r].concat(ch2),exp==null);return;
+    }
+  });
+  Object.keys(children).forEach(function(k){children[k].forEach(function(rs,id){
+    var parents=porId.get(id)||[];
+    if(!parents.some(function(r){return !r.c.ars&&esGasto(r);}))add('critical','contrapartida','Contrapartida sin movimiento de origen','No se encontró el ID de origen '+id+' en una salida USD.',rs);
+  });});
+  var saldos=cqCtrlCuentas.filter(function(c){return !c.deuda;}).map(function(c){
+    var saldo=cqControlSaldo(db,c);
+    if(saldo==null)add('critical','datos','Saldo no calculable en '+c.label,'Existe un importe o tipo inválido en esa cuenta.',[]);
+    if(saldo!=null&&saldo<0)add('review','datos','Saldo negativo en '+c.label,'Revisar saldo inicial y movimientos de la cuenta.',[]);
+    return {c:c,saldo:saldo};
+  });
+  var orden={critical:0,review:1,info:2};
+  issues.sort(function(a,b){return orden[a.level]-orden[b.level]||String((b.rows[0]||{}).m?.fecha||'').localeCompare(String((a.rows[0]||{}).m?.fecha||''));});
+  var counts={critical:0,review:0,info:0};issues.forEach(function(i){counts[i.level]++;});
+  return {issues:issues,counts:counts,saldos:saldos,movimientos:rows.length,vinculos:sync.size,paresTotal:paresTotal,paresOk:paresOk};
+}
+function cqControlCambiosLocales(local,base){
+  if(!base)return null;
+  function grupos(db){var m=new Map();cqControlMovs(db).forEach(function(r){var k=r.c.key+'|'+(r.id||r.ref);if(!m.has(k))m.set(k,[]);m.get(k).push(cqCajaHuellaDatos(r.m));});m.forEach(function(a){a.sort();});return m;}
+  var a=grupos(local),b=grupos(base),total=0;new Set(Array.from(a.keys()).concat(Array.from(b.keys()))).forEach(function(k){if(JSON.stringify(a.get(k)||[])!==JSON.stringify(b.get(k)||[]))total++;});return total;
+}
+function cqControlTxt(id,t){var e=document.getElementById(id);if(e)e.textContent=t;}
+function cqControlEstado(){
+  if(currentTab!=='control-caja')return;
+  try{
+    var status=document.getElementById('cq-control-firebase'),head=document.getElementById('sync-status');
+    if(!status)return;
+    var malo=!!cqCajaConflictoPendiente||!!cqCajaRemoteLoadError||(head&&head.classList.contains('err')&&cqCajaRemoteLoaded);
+    var ok=!!cqCajaRemoteLoaded&&!cqCajaLocalDirty&&!malo&&head&&head.dataset.label==='Firebase';
+    status.textContent=cqCajaConflictoPendiente?'Conflicto':ok?'Firebase confirmado':malo?'Sin confirmación':cqCajaLocalDirty||firebaseSaving?'Guardando / pendiente':'Conectando';
+    status.className='cq-ctl-status-pill '+(malo?'bad':ok?'ok':'warn');
+    var n=cqCajaLocalDirty?cqControlCambiosLocales(DB,cqCajaLastRemoteDB):(cqCajaLastRemoteDB?0:null);
+    cqControlTxt('cq-control-local',n==null?'—':String(n));
+    cqControlTxt('cq-control-local-info',cqCajaLocalDirty?(n===0?'Estado u otros datos por confirmar':'Altas, ediciones o bajas sin confirmar'):(ok?'Sin cambios locales':'Estado pendiente de confirmar'));
+    var fuente=cqCajaLastRemoteDB?'Última base confirmada'+(lastRemoteUpdatedAt?' · '+formatDateTime(lastRemoteUpdatedAt):''):'Esperando la base confirmada por Firebase.';
+    if(cqCajaLastRemoteDB&&!ok)fuente+=' · Puede haber información más reciente sin confirmar.';
+    cqControlTxt('cq-control-fuente',fuente);
+    cqDiagMostrar();
+  }catch(e){console.warn('Control de Caja: estado no disponible',e);}
+}
+function cqControlFormato(c,centavos){return c.ars?'$'+(centavos/100).toLocaleString('es-AR',{minimumFractionDigits:0,maximumFractionDigits:2}):'u$s '+(centavos/100).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function cqControlComparar(tipo){
+  var item=cqCtrlResultado&&cqCtrlResultado.saldos.find(function(x){return x.c.tipo===tipo;});
+  var input=document.getElementById('cq-control-real-'+tipo),el=document.getElementById('cq-control-dif-'+tipo);if(!item||!input||!el)return;
+  cqCtrlSaldos[tipo]=input.value;var real=cqImporteValor(input),n=cqControlCentavos(real);
+  if(item.saldo==null){el.textContent='Saldo no calculable';el.className='cq-ctl-diff warn';return;}
+  if(!input.value.trim()){el.textContent='Sin conciliar';el.className='cq-ctl-diff';return;}
+  if(n==null){el.textContent='Ingresá un importe válido';el.className='cq-ctl-diff warn';return;}
+  var dif=n-item.saldo;
+  el.textContent=dif===0?'✓ Coincide':(dif>0?'Sobrante: ':'Faltante: ')+cqControlFormato(item.c,Math.abs(dif));
+  el.className='cq-ctl-diff '+(dif===0?'ok':'bad');
+}
+function cqControlLimpiarSaldos(){
+  cqCtrlSaldos=Object.create(null);
+  if(!cqCtrlResultado)return;
+  cqCtrlResultado.saldos.forEach(function(x){var i=document.getElementById('cq-control-real-'+x.c.tipo);if(i){i.value='';cqControlComparar(x.c.tipo);}});
+}
+function cqControlSaldosRender(resultado){
+  var el=document.getElementById('cq-control-saldos');if(!el)return;
+  if(!resultado){el.innerHTML='<div class="cq-ctl-empty">Esperando la base confirmada.</div>';return;}
+  // Actualizar saldos sin reemplazar un input que el usuario está completando.
+  if(!el.querySelector('.cq-ctl-account')){
+    el.innerHTML=resultado.saldos.map(function(x){
+      var c=x.c,id=c.tipo,raw=cqCtrlSaldos[id]||'';
+      return '<div class="cq-ctl-account"><h4>'+escapeHTML(c.label)+'</h4><label>Saldo registrado</label><div class="cq-ctl-money" id="cq-control-saldo-'+id+'">—</div><label for="cq-control-real-'+id+'">Saldo comprobado '+(c.ars?'$':'u$s')+'</label><input type="text" inputmode="decimal" data-cq-importe id="cq-control-real-'+id+'" autocomplete="off" placeholder="Ingresar importe" value="'+escapeHTML(raw)+'" oninput="cqControlComparar(\''+id+'\')" /><div id="cq-control-dif-'+id+'" class="cq-ctl-diff">Sin conciliar</div></div>';
+    }).join('');
+  }
+  resultado.saldos.forEach(function(x){
+    cqControlTxt('cq-control-saldo-'+x.c.tipo,x.saldo==null?'No calculable':cqControlFormato(x.c,x.saldo));
+    var input=document.getElementById('cq-control-real-'+x.c.tipo);if(input){input.disabled=x.saldo==null;cqControlComparar(x.c.tipo);}
+  });
+}
+function cqControlFiltro(f){cqCtrlFiltro=cqCtrlFiltro===f&&['critical','review','info'].includes(f)?'all':f;cqCtrlLimite=20;cqControlRenderAlertas();}
+function cqControlVerMas(){cqCtrlLimite+=20;cqControlRenderAlertas();}
+function cqControlRenderAlertas(){
+  var e=document.getElementById('cq-control-alertas'),mas=document.getElementById('cq-control-mas'),sel=document.getElementById('cq-control-filtro');if(!e)return;
+  if(sel)sel.value=cqCtrlFiltro;
+  ['critical','review','info'].forEach(function(k){
+    var b=document.getElementById('cq-control-kpi-'+k);if(!b)return;
+    b.querySelector('strong').textContent=cqCtrlResultado?String(cqCtrlResultado.counts[k]):'—';b.classList.toggle('selected',cqCtrlFiltro===k);
+  });
+  if(!cqCtrlResultado){e.innerHTML='<div class="cq-ctl-empty">Esperando la base confirmada.</div>';if(mas)mas.hidden=true;return;}
+  var filtradas=cqCtrlResultado.issues.filter(function(a){return cqCtrlFiltro==='all'||a.level===cqCtrlFiltro||a.cat===cqCtrlFiltro;});
+  e.innerHTML=filtradas.length?filtradas.slice(0,cqCtrlLimite).map(function(a){
+    var rs=a.rows.map(function(r){
+      var m=r.m,n=cqControlCentavos(m.monto),concepto=String(m.imputacionComentario||m.desc||m.imputacionSubrubroLabel||'Movimiento');
+      return escapeHTML(r.c.label+' · '+String(m.fecha||'Sin fecha')+' · '+(n==null?'Importe inválido':cqControlFormato(r.c,n))+' · '+concepto+' · ID '+(r.id||'sin ID'));
+    });
+    return '<div class="cq-ctl-issue"><i class="'+a.level+'"></i><div style="min-width:0"><b>'+escapeHTML(a.title)+'</b><p>'+escapeHTML(a.detail)+'</p>'+(rs.length?'<div class="cq-ctl-ref">'+rs.join('<br>')+'</div>':'')+'</div></div>';
+  }).join(''):'<div class="cq-ctl-empty">No se detectaron alertas para este filtro en la base confirmada.</div>';
+  if(mas)mas.hidden=filtradas.length<=cqCtrlLimite;
+}
+function renderControlCaja(){
+  // Se ejecuta únicamente al abrir la solapa o al renderizarla como vista activa.
+  // No hay persist(), lecturas Firestore, reparaciones ni cambios en DB.
+  if(currentTab!=='control-caja')return;
+  try{
+    cqCtrlResultado=cqCajaLastRemoteDB?cqControlAnalizar(cqCajaLastRemoteDB):null;
+    cqControlTxt('cq-control-movs',cqCtrlResultado?String(cqCtrlResultado.movimientos):'—');
+    cqControlTxt('cq-control-vinculos',cqCtrlResultado?String(cqCtrlResultado.vinculos):'—');
+    cqControlTxt('cq-control-pares',cqCtrlResultado?cqCtrlResultado.paresOk+' / '+cqCtrlResultado.paresTotal:'—');
+    cqControlEstado();cqControlSaldosRender(cqCtrlResultado);cqControlRenderAlertas();
+  }catch(e){console.warn('Control de Caja: no se pudo calcular',e);cqCtrlResultado=null;cqControlTxt('cq-control-fuente','No se pudo calcular el control. Los movimientos no fueron modificados.');}
+}
 function renderCurrent(){
   actualizarBotonUsuario();
   if(currentTab==='deuda-pesos') renderDeuda('pesos');
@@ -4782,6 +5136,7 @@ function renderCurrent(){
   else if(currentTab==='santander-usd') renderFondo('santander-usd');
   else if(currentTab==='reporte') renderReporte();
   else if(currentTab==='dashboard') renderDashboard();
+  else if(currentTab==='control-caja') renderControlCaja();
   else if(currentTab==='backups') cqRenderBackups();
   renderActividad();
 }
@@ -4793,7 +5148,7 @@ function renderCurrent(){
 function showTab(t){
   if(t!=='dashboard')cqDashboardDetenerInventario();
   currentTab=t;
-  ['deuda-pesos','deuda-usd','fondo-pesos','fondo-usd','santander','santander-usd','reporte','dashboard','backups'].forEach(function(x){
+  ['deuda-pesos','deuda-usd','fondo-pesos','fondo-usd','santander','santander-usd','reporte','dashboard','control-caja','backups'].forEach(function(x){
     document.getElementById('view-'+x).style.display=x===t?'block':'none';
     document.getElementById('tab-'+x).classList.toggle('active',x===t);
   });
@@ -4805,6 +5160,7 @@ function showTab(t){
   else if(t==='santander-usd') renderFondo('santander-usd');
   else if(t==='reporte') renderReporte();
   else if(t==='dashboard') renderDashboard();
+  else if(t==='control-caja') renderControlCaja();
   else if(t==='backups') cqRenderBackups();
 }
 
