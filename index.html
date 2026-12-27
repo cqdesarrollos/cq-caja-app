@@ -3076,7 +3076,7 @@ body{overflow-x:hidden!important}
   <!-- CONTROL DE CAJA · sólo lectura de la última base confirmada -->
   <style id="cq-control-style">
     #tab-control-caja{background:#E5EFED;color:#285D52;border-color:#CEDFD9}
-    #tab-control-caja.active{background:#285D52;color:white;border-color:#285D52;box-shadow:0 4px 13px #285D5229}
+    #tab-control-caja.tab.active{background:#285D52!important;color:#fff!important;border-color:#285D52!important;box-shadow:0 4px 13px #285D5229!important}
     #view-control-caja{--ctl-ink:#1C3D35;--ctl-muted:#6B8279;--ctl-border:#DEE7E1;--ctl-green:#21815F;--ctl-red:#A83D39;--ctl-amber:#A66B23;color:var(--ctl-ink);font-size:13px}
     #view-control-caja *{box-sizing:border-box}
     .cq-ctl-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:4px 0 15px}
@@ -3125,6 +3125,10 @@ body{overflow-x:hidden!important}
     .cq-ctl-issue p{margin:3px 0;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
     .cq-ctl-ref{font-size:10px;color:var(--ctl-muted);overflow-wrap:anywhere;line-height:1.5}
     .cq-ctl-empty{padding:14px;border-radius:9px;background:#F2F6F3;font-size:12px;line-height:1.5;color:var(--ctl-muted)}
+    .cq-ctl-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:11px 0 8px}
+    .cq-ctl-btn-primary{background:#285D52;border-color:#285D52;color:#fff}
+    .cq-ctl-issue-action{margin-top:8px;font-size:10px;padding:5px 9px}
+    .cq-ctl-hist{font-size:10px;color:var(--ctl-muted);line-height:1.5;margin:6px 0}
     .cq-ctl-info{background:#E7F1EF;color:#285D52;border-radius:8px;padding:10px;font-size:11px;line-height:1.5;margin:8px 0}
     #view-control-caja [hidden]{display:none!important}
     @media(min-width:850px){.cq-ctl-wrap{display:grid;grid-template-columns:minmax(320px,.9fr) minmax(360px,1.1fr);gap:16px;align-items:start}.cq-ctl-balance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -3142,20 +3146,30 @@ body{overflow-x:hidden!important}
           <div class="cq-ctl-status-grid">
             <div class="cq-ctl-stat"><small>Movimientos en Caja</small><strong id="cq-control-movs">—</strong><p class="cq-ctl-note">Base confirmada</p></div>
             <div class="cq-ctl-stat"><small>Cambios locales pendientes</small><strong id="cq-control-local">—</strong><p class="cq-ctl-note" id="cq-control-local-info">Esperando confirmación</p></div>
-            <div class="cq-ctl-stat"><small>Vínculos por revisar</small><strong id="cq-control-vinculos">—</strong><p class="cq-ctl-note">Según el estado registrado en Caja</p></div>
+            <div class="cq-ctl-stat"><small>Vínculos por revisar</small><strong id="cq-control-vinculos">—</strong><p class="cq-ctl-note">Alertas activas de vínculos</p></div>
             <div class="cq-ctl-stat"><small>Operaciones internas correctas</small><strong id="cq-control-pares">—</strong><p class="cq-ctl-note">Conversión, aporte y retiro vinculados</p></div>
           </div>
           <div id="cq-sync-diag-strip" class="cq-ctl-time"><span id="cq-control-ultima-carga">Sin mediciones en esta sesión</span><button type="button" class="cq-ctl-btn" id="cq-sync-diag-button" onclick="cqDiagAbrir()" disabled>Ver tiempos</button></div>
         </section>
         <section class="cq-ctl-panel">
           <div class="cq-ctl-toolbar" style="margin:0 0 6px"><h3 style="margin:0">Conciliación de saldos</h3><button type="button" class="cq-ctl-btn" onclick="cqControlLimpiarSaldos()">Limpiar</button></div>
-          <p class="cq-ctl-note" style="margin-bottom:11px">Ingresá el efectivo contado o saldo bancario del mismo momento. La comparación es temporal y no modifica Caja.</p>
+          <p class="cq-ctl-note" style="margin-bottom:11px">Ingresá el saldo real: efectivo contado o saldo que ves en Santander, al mismo momento. Si coincide con Caja, queda conciliado. No modifica movimientos ni se guarda al salir.</p>
           <div class="cq-ctl-balance-grid" id="cq-control-saldos"><div class="cq-ctl-empty">Esperando la base confirmada.</div></div>
         </section>
       </div>
       <section class="cq-ctl-panel">
         <h3>Centro de alertas</h3>
-        <p class="cq-ctl-note">Control de consistencia sobre los movimientos registrados. Las coincidencias no se consideran automáticamente errores.</p>
+        <p class="cq-ctl-note">Las alertas son observaciones de control, no necesariamente errores. Podés archivar las ya revisadas sin eliminar movimientos.</p>
+        <div class="cq-ctl-actions">
+          <button type="button" id="cq-control-iniciar" class="cq-ctl-btn cq-ctl-btn-primary" onclick="cqControlEmpezar()">Empezar de cero</button>
+          <button type="button" id="cq-control-archivadas" class="cq-ctl-btn" onclick="cqControlAlternarArchivo()">Archivadas (0)</button>
+        </div>
+        <p id="cq-control-hist" class="cq-ctl-hist" role="status">El archivo de alertas se conserva en este dispositivo, por usuario.</p>
+        <div class="cq-ctl-actions">
+          <button type="button" id="cq-control-cc-boton" class="cq-ctl-btn" onclick="cqControlVerificarCC()">Verificar Caja Chica</button>
+          <span id="cq-control-cc-estado" class="cq-ctl-hist" role="status"></span>
+        </div>
+        <p class="cq-ctl-note">Los vínculos de Caja Chica se comprueban en Firebase sin modificar datos.</p>
         <div class="cq-ctl-summary">
           <button type="button" id="cq-control-kpi-critical" class="cq-ctl-bad" onclick="cqControlFiltro('critical')"><strong>—</strong><small>Inconsistencias</small></button>
           <button type="button" id="cq-control-kpi-review" class="cq-ctl-warn" onclick="cqControlFiltro('review')"><strong>—</strong><small>Para revisar</small></button>
@@ -3166,7 +3180,7 @@ body{overflow-x:hidden!important}
             <option value="all">Todas las alertas</option><option value="critical">Inconsistencias</option><option value="review">Para revisar</option><option value="info">Informativos</option>
             <option value="tc">Tipo de cambio</option><option value="duplicado">Duplicados</option><option value="vinculo">Vínculos</option><option value="contrapartida">Operaciones internas</option><option value="imputacion">Imputaciones</option>
           </select>
-          <button type="button" class="cq-ctl-btn" onclick="renderControlCaja()">Actualizar vista</button>
+          <button type="button" class="cq-ctl-btn" onclick="renderControlCaja();cqControlVerificarCC()">Actualizar vista</button>
         </div>
         <div id="cq-control-alertas"><div class="cq-ctl-empty">Esperando la base confirmada.</div></div>
         <div id="cq-control-mas" hidden style="text-align:center;margin-top:6px"><button class="cq-ctl-btn" type="button" onclick="cqControlVerMas()">Ver más alertas</button></div>
@@ -4904,7 +4918,7 @@ window.addEventListener('resize',function(){
   },120);
 });
 
-// CQ Control de Caja: análisis de la copia ya confirmada, sin operaciones de red.
+// CQ Control de Caja: análisis de la copia confirmada. Verificación de Caja Chica separada, de solo lectura.
 var cqCtrlCuentas=[
   {key:'deudaPesos',tipo:'deuda-pesos',label:'Deuda $',ars:true,deuda:true},
   {key:'deudaUsd',tipo:'deuda-usd',label:'Deuda u$s',ars:false,deuda:true},
@@ -4914,6 +4928,138 @@ var cqCtrlCuentas=[
   {key:'santanderUsdMovs',saldo:'santanderUsdSaldoInicial',tipo:'santander-usd',label:'Santander u$s',ars:false}
 ];
 var cqCtrlResultado=null,cqCtrlFiltro='all',cqCtrlLimite=20,cqCtrlSaldos=Object.create(null);
+var cqCtrlArchivoVista=false,cqCtrlVisibles=[],cqCtrlActivas=[],cqCtrlArchivadas=[];
+var cqCtrlCCCache=new Set(),cqCtrlCCScope='',cqCtrlCCBusy=false,cqCtrlCCMsg='',cqCtrlCCChecked=false,cqCtrlCCUltimaFirma='';
+function cqControlScope(){return 'cq_control_alertas_v1_'+String(CURRENT_USER||'sin_usuario');}
+function cqControlHistorial(){
+  try{
+    var raw=localStorage.getItem(cqControlScope()),h=raw?JSON.parse(raw):null;
+    if(h&&Array.isArray(h.archivadas))return {inicio:typeof h.inicio==='string'?h.inicio:'',archivadas:h.archivadas.filter(function(k){return typeof k==='string';})};
+  }catch(e){console.warn('Control: archivo local no disponible',e);}
+  return {inicio:'',archivadas:[]};
+}
+function cqControlGuardarHistorial(h){
+  try{
+    localStorage.setItem(cqControlScope(),JSON.stringify(h));return true;
+  }catch(e){alert('No se pudo guardar el archivo de alertas en este dispositivo. No se modificó ningún movimiento.');return false;}
+}
+function cqControlFirma(a){
+  return JSON.stringify([a.level,a.cat,a.title,a.detail,a.rows.map(function(r){
+    return JSON.stringify([r.c.key,r.id||r.ref,cqCajaHuellaDatos(r.m)]);
+  }).sort()]);
+}
+function cqControlBaseActual(){
+  var head=document.getElementById('sync-status');
+  return !!(cqCajaRemoteLoaded&&cqCajaLastRemoteDB&&!cqCajaLocalDirty&&!firebaseSaving&&!cqCajaConflictoPendiente&&!cqCajaRemoteLoadError&&head&&head.dataset.label==='Firebase');
+}
+function cqControlCCFirma(m){return JSON.stringify([String(m.id||''),m.fecha,cqControlCentavos(m.monto),m.cajaChicaSyncEstado||'',m.cajaChicaSyncError||'',cqCajaHuellaDatos(m)]);}
+function cqControlCCFirmaCandidatos(){
+  return cqCtrlResultado?JSON.stringify(cqCtrlResultado.issues.filter(function(a){return a.destino==='Caja Chica';}).map(function(a){return cqControlCCFirma(a.rows[0].m);}).sort()):'';
+}
+function cqControlCCConfirmada(a){
+  return a.destino==='Caja Chica'&&a.rows.length===1&&cqCtrlCCScope===cqControlScope()&&cqCtrlCCCache.has(cqControlCCFirma(a.rows[0].m));
+}
+function cqControlReclasificar(){
+  cqCtrlActivas=[];cqCtrlArchivadas=[];
+  if(!cqCtrlResultado)return;
+  var h=cqControlHistorial(),archivadas=new Set(h.archivadas),vigentes=new Set();
+  cqCtrlResultado.issues.forEach(function(a){
+    a.firma=cqControlFirma(a);
+    if(cqControlCCConfirmada(a))return;
+    vigentes.add(a.firma);
+    (archivadas.has(a.firma)?cqCtrlArchivadas:cqCtrlActivas).push(a);
+  });
+  // Si deja de existir la observación en una base confirmada (o se comprueba el
+  // vínculo real), no ocultar una futura reaparición de la misma condición.
+  if(cqControlBaseActual()&&h.archivadas.some(function(k){return !vigentes.has(k);})){
+    var limpio={inicio:h.inicio,archivadas:h.archivadas.filter(function(k){return vigentes.has(k);})};
+    try{localStorage.setItem(cqControlScope(),JSON.stringify(limpio));}catch(e){console.warn('Control: no se pudo actualizar archivo local',e);}
+  }
+}
+function cqControlEmpezar(){
+  if(!cqCtrlResultado||!cqControlBaseActual()){alert('Esperá que Caja confirme los datos en Firebase antes de iniciar el nuevo control.');return;}
+  if(cqCtrlCCBusy){alert('Esperá que termine la comprobación de Caja Chica.');return;}
+  if(!confirm('¿Empezar de cero? Se archivarán todas las alertas actualmente detectadas. No se borrará ni modificará ningún movimiento. Las observaciones nuevas o que cambien volverán a mostrarse.'))return;
+  var h={inicio:new Date().toISOString(),archivadas:cqCtrlResultado.issues.filter(function(a){return !cqControlCCConfirmada(a);}).map(cqControlFirma)};
+  if(cqControlGuardarHistorial(h)){cqCtrlArchivoVista=false;cqCtrlFiltro='all';cqCtrlLimite=20;renderControlCaja();}
+}
+function cqControlAlternarArchivo(){
+  cqCtrlArchivoVista=!cqCtrlArchivoVista;cqCtrlFiltro='all';cqCtrlLimite=20;cqControlRenderAlertas();
+}
+function cqControlGestionarAlerta(i){
+  var a=cqCtrlVisibles[i];if(!a||!cqCtrlResultado)return;
+  if(!cqControlBaseActual()){alert('Esperá que Caja confirme los datos en Firebase.');return;}
+  var h=cqControlHistorial(),k=cqControlFirma(a),set=new Set(h.archivadas);
+  if(cqCtrlArchivoVista){set.delete(k);}
+  else{
+    if(!confirm('¿Archivar esta alerta revisada? El movimiento permanece intacto.'))return;
+    set.add(k);
+  }
+  h.archivadas=Array.from(set);if(cqControlGuardarHistorial(h))renderControlCaja();
+}
+// Comprobación estricta y de solo lectura: ID explícito, fecha, moneda, tipo e
+// importe. Para registros históricos, aceptar únicamente una coincidencia
+// inequívoca declarada por Caja Chica como proveniente de Caja Gerencia.
+function cqControlCCIdentidad(x,m){
+  var id=String(m.id||''),iid=cqCajaChicaLinkIdCajaGerencia(id);
+  return !!(id&&x&&(String(x.id||'')===iid||String(x.integrationId||'')===iid||String(x.cajaGerenciaOrigenId||'')===id||String(x.sourceMovementId||'')===id));
+}
+function cqControlCCCampos(x,m){
+  return !!(x&&x.type==='ingreso'&&String(x.currency||'').toLowerCase()==='ars'&&String(x.date||'')===String(m.fecha||'')&&m.fecha&&cqControlCentavos(x.amount)!=null&&cqControlCentavos(x.amount)===cqControlCentavos(m.monto)&&cqControlCentavos(m.monto)>0);
+}
+function cqControlCCRemotoOK(m,origenes,cc,ints,deleted){
+  var id=String(m.id||''),iid=cqCajaChicaLinkIdCajaGerencia(id);
+  if(!id||origenes.filter(function(y){return String(y.id||'')===id;}).length!==1||deleted.has(id)||deleted.has(iid))return false;
+  var vinculadas=ints.filter(function(x){return x&&(String(x.integrationId||'')===iid||String(x.sourceMovementId||'')===id);});
+  if(vinculadas.length>1||vinculadas.some(function(x){
+    return x.active===false||x.deletedFromCajaChica===true||
+      (x.sourceMovementId&&String(x.sourceMovementId)!==id)||(x.integrationId&&String(x.integrationId)!==iid)||
+      (x.amount!=null&&cqControlCentavos(x.amount)!==cqControlCentavos(m.monto))||(x.date&&String(x.date)!==String(m.fecha));
+  }))return false;
+  var directas=cc.filter(function(x){return cqControlCCIdentidad(x,m);});
+  if(directas.length){
+    var d=directas[0];
+    return directas.length===1&&!deleted.has(String(d.id||''))&&
+      (!d.cajaGerenciaOrigenId||String(d.cajaGerenciaOrigenId)===id)&&(!d.sourceMovementId||String(d.sourceMovementId)===id)&&
+      (!d.integrationId||String(d.integrationId)===iid)&&cqControlCCCampos(d,m);
+  }
+  // El fallback histórico no puede identificar un movimiento ligado a otro ID.
+  function historica(x,y){
+    if(!x||x.cajaGerenciaOrigenId||x.sourceMovementId||x.integrationId||String(x.id||'').startsWith('caja_gerencia_fondo_'))return false;
+    return cqControlCCCampos(x,y)&&cqCajaChicaMovimientoCoincide(x,cqCajaChicaIntegrationPayload(y,true));
+  }
+  var candidatas=cc.filter(function(x){return historica(x,m)&&!deleted.has(String(x.id||''));});
+  return candidatas.length===1&&!origenes.some(function(y){return y!==m&&historica(candidatas[0],y);});
+}
+async function cqControlVerificarCC(){
+  if(currentTab!=='control-caja'||cqCtrlCCBusy||!cqCtrlResultado)return;
+  var candidatos=cqCtrlResultado.issues.filter(function(a){return a.destino==='Caja Chica';});
+  cqCtrlCCCache=new Set();cqCtrlCCScope=cqControlScope();
+  if(!candidatos.length){cqCtrlCCMsg='Sin alertas de Caja Chica.';renderControlCaja();return;}
+  var f=window._cqFirebase;
+  if(!cqControlBaseActual()||!f||!f.getDocFromServer||!f.doc){
+    if(cqControlBaseActual()){cqCtrlCCChecked=true;cqCtrlCCUltimaFirma=cqControlCCFirmaCandidatos();}
+    cqCtrlCCMsg='Esperá la confirmación de Firebase y volvé a verificar.';renderControlCaja();return;
+  }
+  cqCtrlCCChecked=true;cqCtrlCCUltimaFirma=cqControlCCFirmaCandidatos();cqCtrlCCBusy=true;cqCtrlCCMsg='Verificando en Firebase…';cqControlRenderAlertas();
+  var scope=cqControlScope(),origenes=(cqCajaLastRemoteDB.fondoPesosMovs||[]).filter(function(m){return m&&m.tipo==='gasto'&&cqCajaChicaVinculoCorresponde(m);});
+  try{
+    var snaps=await Promise.all([f.getDocFromServer(f.doc(f.db,'caja_chica_app','main')),f.getDocFromServer(f.doc(f.db,'caja_chica_integraciones','main'))]);
+    if(scope!==cqControlScope())return;
+    var state=snaps[0].exists()?snaps[0].data()?.state:null;
+    if(!state||!Array.isArray(state.movements))throw new Error('Estado de Caja Chica no disponible');
+    var ints=snaps[1].exists()?snaps[1].data()?.items:[];
+    if(!Array.isArray(ints))throw new Error('Integraciones no disponibles');
+    var deleted=new Set((Array.isArray(state.deletedMovementIds)?state.deletedMovementIds:[]).map(String));
+    var cache=new Set();
+    candidatos.forEach(function(a){var m=a.rows[0].m;if(cqControlCCRemotoOK(m,origenes,state.movements,ints,deleted))cache.add(cqControlCCFirma(m));});
+    cqCtrlCCCache=cache;
+    cqCtrlCCMsg=cache.size+' comprobado(s) en Caja Chica · '+(candidatos.length-cache.size)+' por revisar.';
+  }catch(e){
+    console.warn('Control: comprobación de Caja Chica no disponible',e);
+    cqCtrlCCMsg='No se pudo comprobar en Firebase. Se mantienen las alertas.';
+  }finally{cqCtrlCCBusy=false;if(currentTab==='control-caja')renderControlCaja();}
+}
 function cqControlNumero(v){return v!=null&&String(v).trim()!==''&&Number.isFinite(Number(v))?Number(v):null;}
 function cqControlCentavos(v){var n=cqControlNumero(v);return n!=null&&Number.isSafeInteger(Math.round(n*100))?Math.round(n*100):null;}
 function cqControlIgualImporte(a,b){var aa=cqControlCentavos(a),bb=cqControlCentavos(b);return aa!=null&&bb!=null&&Math.abs(aa-bb)<=1;}
@@ -4976,11 +5122,11 @@ function cqControlAnalizar(db){
     }else if(arsGasto&&!cqControlEsVinculado(m)&&!m.cajaChicaIngreso&&!m.panolAgregar&&!m.comisionCajaResumen&&!quiereGastos){
       add('info','imputacion','Gasto sin envío a Gastos','Puede ser una decisión válida. Sólo revisar si debía imputarse a una obra.',[r]);
     }
-    var destinos=[];
-    if(quiereGastos||retirar)destinos.push(['Gastos',m.gastosSyncEstado]);
-    if(m.materialesAgregar===true)destinos.push(['Materiales',m.materialesSyncEstado]);
+    var destinos=[],soloCajaChica=r.c.key==='fondoPesosMovs'&&m.tipo==='gasto'&&cqCajaChicaVinculoCorresponde(m);
+    if((quiereGastos&&!soloCajaChica)||retirar)destinos.push(['Gastos',m.gastosSyncEstado]);
+    if(m.materialesAgregar===true&&!soloCajaChica)destinos.push(['Materiales',m.materialesSyncEstado]);
     if(m.panolAgregar===true)destinos.push(['Pañol',m.panolSyncEstado]);
-    if(m.cajaChicaIngreso===true)destinos.push(['Caja Chica',m.cajaChicaSyncEstado]);
+    if(soloCajaChica)destinos.push(['Caja Chica',m.cajaChicaSyncEstado]);
     if(m.comisionCajaResumen===true)destinos.push(['Comisión',m.comisionCajaSyncEstado]);
     if(m.ingresoGastosAgregar===true)destinos.push(['Ingreso a Gastos',m.ingresoGastosSyncEstado]);
     if(m.ingresoFinAgregar===true)destinos.push(['Resumen financiero',m.ingresoFinSyncEstado]);
@@ -4988,8 +5134,10 @@ function cqControlAnalizar(db){
     var noConfirmados=destinos.filter(function(d){return d[1]!=='ok'||(d[0]==='Gastos'&&retirar);});
     if(noConfirmados.length){
       sync.add(r.ref);
-      var errores=noConfirmados.filter(function(d){return d[1]==='error';});
-      add('review','vinculo',errores.length?'Vínculo con error registrado':'Vínculo pendiente de confirmar',noConfirmados.map(function(d){return d[0]+': '+(d[1]==='ok'?'obra anterior pendiente':d[1]||'sin estado');}).join(' · '),[r]);
+      noConfirmados.forEach(function(d){
+        add('review','vinculo',d[1]==='error'?'Vínculo con error registrado':'Vínculo pendiente de confirmar',d[0]+': '+(d[1]==='ok'?'obra anterior pendiente':d[1]||'sin estado'),[r]);
+        issues[issues.length-1].destino=d[0];
+      });
     }
   });
   porId.forEach(function(rs,id){if(rs.length>1)add('critical','duplicado','ID repetido','El mismo identificador aparece en '+rs.length+' registros. No eliminar automáticamente.',rs);});
@@ -5060,6 +5208,9 @@ function cqControlEstado(){
     if(cqCajaLastRemoteDB&&!ok)fuente+=' · Puede haber información más reciente sin confirmar.';
     cqControlTxt('cq-control-fuente',fuente);
     cqDiagMostrar();
+    if(ok&&!cqCtrlCCBusy&&cqCtrlResultado&&cqCtrlResultado.issues.some(function(a){return a.destino==='Caja Chica';})&&(!cqCtrlCCChecked||cqCtrlCCUltimaFirma!==cqControlCCFirmaCandidatos())){
+      setTimeout(function(){if(currentTab==='control-caja'&&!cqCtrlCCBusy&&cqControlBaseActual()&&(!cqCtrlCCChecked||cqCtrlCCUltimaFirma!==cqControlCCFirmaCandidatos()))cqControlVerificarCC();},0);
+    }
   }catch(e){console.warn('Control de Caja: estado no disponible',e);}
 }
 function cqControlFormato(c,centavos){return c.ars?'$'+(centavos/100).toLocaleString('es-AR',{minimumFractionDigits:0,maximumFractionDigits:2}):'u$s '+(centavos/100).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});}
@@ -5086,7 +5237,7 @@ function cqControlSaldosRender(resultado){
   if(!el.querySelector('.cq-ctl-account')){
     el.innerHTML=resultado.saldos.map(function(x){
       var c=x.c,id=c.tipo,raw=cqCtrlSaldos[id]||'';
-      return '<div class="cq-ctl-account"><h4>'+escapeHTML(c.label)+'</h4><label>Saldo registrado</label><div class="cq-ctl-money" id="cq-control-saldo-'+id+'">—</div><label for="cq-control-real-'+id+'">Saldo comprobado '+(c.ars?'$':'u$s')+'</label><input type="text" inputmode="decimal" data-cq-importe id="cq-control-real-'+id+'" autocomplete="off" placeholder="Ingresar importe" value="'+escapeHTML(raw)+'" oninput="cqControlComparar(\''+id+'\')" /><div id="cq-control-dif-'+id+'" class="cq-ctl-diff">Sin conciliar</div></div>';
+      return '<div class="cq-ctl-account"><h4>'+escapeHTML(c.label)+'</h4><label>Saldo registrado</label><div class="cq-ctl-money" id="cq-control-saldo-'+id+'">—</div><label for="cq-control-real-'+id+'">Saldo real '+(c.ars?'$':'u$s')+'</label><input type="text" inputmode="decimal" data-cq-importe id="cq-control-real-'+id+'" autocomplete="off" placeholder="Ingresar importe" value="'+escapeHTML(raw)+'" oninput="cqControlComparar(\''+id+'\')" /><div id="cq-control-dif-'+id+'" class="cq-ctl-diff">Sin conciliar</div></div>';
     }).join('');
   }
   resultado.saldos.forEach(function(x){
@@ -5099,29 +5250,39 @@ function cqControlVerMas(){cqCtrlLimite+=20;cqControlRenderAlertas();}
 function cqControlRenderAlertas(){
   var e=document.getElementById('cq-control-alertas'),mas=document.getElementById('cq-control-mas'),sel=document.getElementById('cq-control-filtro');if(!e)return;
   if(sel)sel.value=cqCtrlFiltro;
+  var h=cqControlHistorial(),archivo=document.getElementById('cq-control-archivadas'),inicio=document.getElementById('cq-control-iniciar'),ccBtn=document.getElementById('cq-control-cc-boton');
+  if(archivo){archivo.textContent=cqCtrlArchivoVista?'Ver activas ('+cqCtrlActivas.length+')':'Archivadas ('+cqCtrlArchivadas.length+')';archivo.classList.toggle('cq-ctl-btn-primary',cqCtrlArchivoVista);}
+  if(inicio)inicio.disabled=!cqCtrlResultado||cqCtrlCCBusy;
+  if(ccBtn)ccBtn.disabled=cqCtrlCCBusy||!cqCtrlResultado;
+  cqControlTxt('cq-control-hist',(h.inicio?'Control reiniciado el '+formatDateTime(h.inicio)+' · ':'')+'Archivo local por usuario y dispositivo.');
+  cqControlTxt('cq-control-cc-estado',cqCtrlCCMsg||'Comprobación de solo lectura.');
+  var lista=cqCtrlArchivoVista?cqCtrlArchivadas:cqCtrlActivas;
+  var counts={critical:0,review:0,info:0};lista.forEach(function(a){counts[a.level]++;});
   ['critical','review','info'].forEach(function(k){
     var b=document.getElementById('cq-control-kpi-'+k);if(!b)return;
-    b.querySelector('strong').textContent=cqCtrlResultado?String(cqCtrlResultado.counts[k]):'—';b.classList.toggle('selected',cqCtrlFiltro===k);
+    b.querySelector('strong').textContent=cqCtrlResultado?String(counts[k]):'—';b.classList.toggle('selected',cqCtrlFiltro===k);
   });
   if(!cqCtrlResultado){e.innerHTML='<div class="cq-ctl-empty">Esperando la base confirmada.</div>';if(mas)mas.hidden=true;return;}
-  var filtradas=cqCtrlResultado.issues.filter(function(a){return cqCtrlFiltro==='all'||a.level===cqCtrlFiltro||a.cat===cqCtrlFiltro;});
-  e.innerHTML=filtradas.length?filtradas.slice(0,cqCtrlLimite).map(function(a){
+  var filtradas=lista.filter(function(a){return cqCtrlFiltro==='all'||a.level===cqCtrlFiltro||a.cat===cqCtrlFiltro;});
+  cqCtrlVisibles=filtradas.slice(0,cqCtrlLimite);
+  e.innerHTML=filtradas.length?cqCtrlVisibles.map(function(a,i){
     var rs=a.rows.map(function(r){
       var m=r.m,n=cqControlCentavos(m.monto),concepto=String(m.imputacionComentario||m.desc||m.imputacionSubrubroLabel||'Movimiento');
       return escapeHTML(r.c.label+' · '+String(m.fecha||'Sin fecha')+' · '+(n==null?'Importe inválido':cqControlFormato(r.c,n))+' · '+concepto+' · ID '+(r.id||'sin ID'));
     });
-    return '<div class="cq-ctl-issue"><i class="'+a.level+'"></i><div style="min-width:0"><b>'+escapeHTML(a.title)+'</b><p>'+escapeHTML(a.detail)+'</p>'+(rs.length?'<div class="cq-ctl-ref">'+rs.join('<br>')+'</div>':'')+'</div></div>';
-  }).join(''):'<div class="cq-ctl-empty">No se detectaron alertas para este filtro en la base confirmada.</div>';
+    return '<div class="cq-ctl-issue"><i class="'+a.level+'"></i><div style="min-width:0"><b>'+escapeHTML(a.title)+'</b><p>'+escapeHTML(a.detail)+'</p>'+(rs.length?'<div class="cq-ctl-ref">'+rs.join('<br>')+'</div>':'')+'<button type="button" class="cq-ctl-btn cq-ctl-issue-action" onclick="cqControlGestionarAlerta('+i+')">'+(cqCtrlArchivoVista?'Reactivar':'Archivar revisada')+'</button></div></div>';
+  }).join(''):'<div class="cq-ctl-empty">'+(cqCtrlArchivoVista?'No hay alertas archivadas vigentes para este filtro.':'No hay alertas activas para este filtro. Podés consultar las archivadas.')+'</div>';
   if(mas)mas.hidden=filtradas.length<=cqCtrlLimite;
 }
 function renderControlCaja(){
   // Se ejecuta únicamente al abrir la solapa o al renderizarla como vista activa.
-  // No hay persist(), lecturas Firestore, reparaciones ni cambios en DB.
+  // No hay persist(), escrituras Firestore, reparaciones ni cambios en DB.
   if(currentTab!=='control-caja')return;
   try{
     cqCtrlResultado=cqCajaLastRemoteDB?cqControlAnalizar(cqCajaLastRemoteDB):null;
+    cqControlReclasificar();
     cqControlTxt('cq-control-movs',cqCtrlResultado?String(cqCtrlResultado.movimientos):'—');
-    cqControlTxt('cq-control-vinculos',cqCtrlResultado?String(cqCtrlResultado.vinculos):'—');
+    cqControlTxt('cq-control-vinculos',cqCtrlResultado?String(new Set(cqCtrlActivas.filter(function(a){return a.cat==='vinculo';}).flatMap(function(a){return a.rows.map(function(r){return r.ref;});})).size):'—');
     cqControlTxt('cq-control-pares',cqCtrlResultado?cqCtrlResultado.paresOk+' / '+cqCtrlResultado.paresTotal:'—');
     cqControlEstado();cqControlSaldosRender(cqCtrlResultado);cqControlRenderAlertas();
   }catch(e){console.warn('Control de Caja: no se pudo calcular',e);cqCtrlResultado=null;cqControlTxt('cq-control-fuente','No se pudo calcular el control. Los movimientos no fueron modificados.');}
@@ -5160,7 +5321,7 @@ function showTab(t){
   else if(t==='santander-usd') renderFondo('santander-usd');
   else if(t==='reporte') renderReporte();
   else if(t==='dashboard') renderDashboard();
-  else if(t==='control-caja') renderControlCaja();
+  else if(t==='control-caja'){cqCtrlCCCache=new Set();cqCtrlCCMsg='';cqCtrlCCChecked=false;renderControlCaja();cqControlVerificarCC();}
   else if(t==='backups') cqRenderBackups();
 }
 
