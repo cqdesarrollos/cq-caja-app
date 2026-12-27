@@ -3132,6 +3132,9 @@ var DB_KEY='gastos_cq_v1';
 var FIRESTORE_COLLECTION='cq_caja';
 var FIRESTORE_DOC_ID='gastos_compartidos_v1';
 var firebaseSaving=false, firebaseUnsub=null, saveTimer=null, firebaseSavePromise=null;
+// CQ: las confirmaciones auxiliares no deben forzar reintentos de la transacción de Gastos.
+var cqCajaGastosActivos=0, cqCajaUltimaActividad=0;
+var cqCajaSaveDiferidoHasta=0;
 // CQ 16/10/2026 — cola segura multiusuario.
 // Cada persistencia incrementa una revisión. Si cambia DB mientras una transacción está en vuelo,
 // esa transacción confirma sólo su foto inicial y la revisión nueva se conserva para el siguiente envío.
@@ -3555,20 +3558,32 @@ function renderActividad(){
 }
 function persist(activityText){
   DB=sanitizeDB(cqCajaRegistrarBajas(cqCajaLastRemoteDB,DB));
-  if(activityText){addActivity(activityText);pendingActivity=activityText;}
+  if(activityText){addActivity(activityText);pendingActivity=activityText;cqCajaUltimaActividad=Date.now();}
   cqCajaLocalRevision++;
   cqCajaLocalDirty=true;
   try{localStorage.setItem(DB_KEY,JSON.stringify(DB));}catch(e){console.warn('Caja: almacenamiento local lleno',e);}
   setSyncStatus('Sync: pendiente');
   // Guardar SIEMPRE antes de cualquier await/timer. Así un refresh no puede borrar la carga.
   cqCajaGuardarPendienteSeguro();
-  scheduleFirebaseSave();
+  scheduleFirebaseSave(!!activityText);
 }
 window.addEventListener('online',function(){if(cqCajaConflictoPendiente)return;if(cqCajaLocalDirty&&cqCajaRemoteLoaded)scheduleFirebaseSave();else if(cqCajaRemoteLoadError&&!cqCajaRemoteLoaded&&window._cqFirebaseReady)loadFromFirebase();});
-function scheduleFirebaseSave(){
+function scheduleFirebaseSave(prioritario){
   if(!window._cqFirebaseReady||!window._cqFirebase)return;
   clearTimeout(saveTimer);
-  saveTimer=setTimeout(saveToFirebase,450);
+  // Sólo desplazar metadatos auxiliares, y como máximo 2 segundos.
+  // La carga financiera explícita puede confirmar Caja inmediatamente.
+  if(prioritario)cqCajaSaveDiferidoHasta=0;
+  else if(!cqCajaSaveDiferidoHasta&&cqCajaGastosActivos>0)cqCajaSaveDiferidoHasta=Date.now()+2000;
+  function enviar(){
+    if(!prioritario&&cqCajaGastosActivos>0&&!cqCajaSaveDiferidoHasta)cqCajaSaveDiferidoHasta=Date.now()+1500;
+    if(!prioritario&&cqCajaGastosActivos>0&&Date.now()<cqCajaSaveDiferidoHasta){
+      saveTimer=setTimeout(enviar,150);return;
+    }
+    cqCajaSaveDiferidoHasta=0;
+    saveToFirebase();
+  }
+  saveTimer=setTimeout(enviar,450);
 }
 async function saveToFirebase(){
   if(!window._cqFirebaseReady||!window._cqFirebase||cqCajaConflictoPendiente)return false;
@@ -3588,6 +3603,10 @@ async function saveToFirebase(){
     });
   }
   clearTimeout(saveTimer);
+  cqCajaSaveDiferidoHasta=0;
+  // No reescribir el documento completo cuando no hay cambios locales.
+  // La transacción sobre Gastos verifica igualmente la versión real de Caja.
+  if(!cqCajaLocalDirty)return !!cqCajaLastRemoteDB;
   firebaseSavePromise=(async function(){
     var snapshotRevision=cqCajaLocalRevision;
     // Foto inmutable: una carga posterior NO puede entrar por referencia dentro de este guardado.
@@ -6610,34 +6629,44 @@ function cqGastoPayloadCaja(mov,imp,contexto){
 }
 // Mantiene sincronizados el array historico y gastosItems. Gastos lee
 // gastosItems por encima del array: borrar solo del array hacia reaparecer el ingreso.
+function cqGastosErrorValidacion(mensaje){
+  var e=new Error(mensaje);e.code='CQ_GASTOS_VALIDACION';return e;
+}
 async function cqUpsertGastoObra(obraId,payload,removeOnly){
   var f=window._cqFirebase;
   if(!f||!f.runTransaction)throw new Error('Firebase no está disponible');
   if(!obraId||!payload||!payload.id)throw new Error('Falta la obra o el ID del vínculo con Gastos');
   var ref=f.doc(f.db,'gastos',obraId);
+  cqCajaGastosActivos++;
+  try{
   await f.runTransaction(f.db,async function(tx){
+    // Ambas lecturas pertenecen a la MISMA transacción; iniciar en paralelo
+    // evita una vuelta extra de red sin debilitar la comprobación del origen.
+    var lecturas=removeOnly?[null,await tx.get(ref)]:await Promise.all([
+      tx.get(f.doc(f.db,FIRESTORE_COLLECTION,FIRESTORE_DOC_ID)),tx.get(ref)
+    ]);
     if(!removeOnly){
-      var origenSnap=await tx.get(f.doc(f.db,FIRESTORE_COLLECTION,FIRESTORE_DOC_ID));
+      var origenSnap=lecturas[0];
       var origenDB=origenSnap.exists()&&(origenSnap.data()||{}).db;
       var mid=String(payload.cajaMovimientoId||payload.cajaGerenciaMovimientoId||'');
       var origenMov=cqCajaMovRemoto(origenDB,mid);
-      if(!origenMov||cqCajaTieneBaja(origenDB,mid))throw new Error('El movimiento de Caja ya no existe o fue eliminado; no se recreará en Gastos.');
+      if(!origenMov||cqCajaTieneBaja(origenDB,mid))throw cqGastosErrorValidacion('El movimiento de Caja ya no existe o fue eliminado; no se recreará en Gastos.');
       var vaAObra=String(payload.id).startsWith('caja_ingreso_')
         ?origenMov.ingresoGastosAgregar&&String(origenMov.ingresoGastosObraId)===String(obraId)
         :String(payload.id).startsWith('caja_comision_')
           ?origenMov.comisionCajaResumen&&String(origenMov.comisionCajaObraId)===String(obraId)
           :origenMov.imputacionPendienteGastos!==false&&(origenMov.imputaciones||[]).some(function(imp){return imp&&String(imp.obraId)===String(obraId);});
-      if(!vaAObra)throw new Error('Caja ya no imputa este movimiento a esta obra.');
+      if(!vaAObra)throw cqGastosErrorValidacion('Caja ya no imputa este movimiento a esta obra.');
       var esperado;
       if(String(payload.id).startsWith('caja_ingreso_'))esperado=cqIngresoGastosPayload(origenMov,origenMov.cajaTipo||(payload.moneda==='usd'?'fondo-usd':'fondo-pesos'));
       else if(String(payload.id).startsWith('caja_comision_'))esperado=cqComisionCajaPayload(origenMov,payload.moneda==='usd'?'usd':'pesos');
       else {var imp=(origenMov.imputaciones||[]).find(function(x){return x&&String(x.obraId)===String(obraId);});esperado=cqGastoPayloadCaja(origenMov,imp,payload.cajaCuenta);}
       var relevantes=['fecha','cat','subrubro','moneda','monto','tc','nota','finTipo','finUnidad','tipoMovimiento','materialNombre','materialCantidad','comentarioCajaGerencia'];
-      if(relevantes.some(function(k){return String(esperado[k]??'')!==String(payload[k]??'');}))throw new Error('Caja cambió durante la sincronización. No se enviará una versión anterior.');
-      if(payload.moneda==='ars'&&!cqCajaTCValido(payload.tc))throw new Error('Falta TC histórico del movimiento; corregilo en Caja antes de sincronizar.');
+      if(relevantes.some(function(k){return String(esperado[k]??'')!==String(payload[k]??'');}))throw cqGastosErrorValidacion('Caja cambió durante la sincronización. No se enviará una versión anterior.');
+      if(payload.moneda==='ars'&&!cqCajaTCValido(payload.tc))throw cqGastosErrorValidacion('Falta TC histórico del movimiento; corregilo en Caja antes de sincronizar.');
 
     }
-    var snap=await tx.get(ref);
+    var snap=lecturas[1];
     var data=snap.exists()?(snap.data()||{}):{gastos:[],financiero:{}};
     var gastos=Array.isArray(data.gastos)?data.gastos.slice():[];
     var items=data.gastosItems&&typeof data.gastosItems==='object'?Object.assign({},data.gastosItems):{};
@@ -6676,6 +6705,7 @@ async function cqUpsertGastoObra(obraId,payload,removeOnly){
     data.updatedAt=ahora;
     tx.set(ref,data);
   });
+  }finally{cqCajaGastosActivos--;}
 }
 async function cqSyncMovimientoGastos(mov,contexto,oldMov){
   var nuevas=(mov.imputacionPendienteGastos!==false&&Array.isArray(mov.imputaciones))?mov.imputaciones:[];
@@ -6706,13 +6736,17 @@ function cqLanzarSyncMovimiento(mov,contexto,oldMov){
   if(!actual){console.warn('Caja → Gastos cancelado: el movimiento ya no existe en Caja',mov.id);return;}
   mov=actual;
   var estadoInicial=mov.imputacionPendienteGastos===false&&!cqGastosObrasPendientes(mov).length?'no':'pendiente';
-  var cambioEstado=mov.gastosSyncEstado!==estadoInicial;
+  var cambioEstado=mov.gastosSyncEstado!==estadoInicial||!!mov.gastosSyncError;
   mov.gastosSyncEstado=estadoInicial;
   mov.gastosSyncError='';
   // En altas/ediciones el estado pendiente ya fue confirmado junto con el movimiento.
   // Evitamos una escritura redundante que abría otra ventana de carrera.
   if(cambioEstado)persist();
-  renderCurrent();
+  if(estadoInicial==='no'&&!cqGastosObrasImputadas(oldMov).length&&!cqGastosObrasPendientes(oldMov).length){
+    if(cambioEstado)renderCurrent();
+    return;
+  }
+  if(cambioEstado)renderCurrent();
   cqSyncMovimientoGastos(mov,contexto,oldMov).catch(function(e){
     console.warn('Sync Caja → Gastos',e);
     var err=String(e&&e.message||e),at=new Date().toISOString();
@@ -7192,8 +7226,8 @@ async function guardarGastoDeuda(){
   }
   var sincronizarComision=!!(movSync&&(movSync.comisionCajaResumen||(oldSync&&oldSync.comisionCajaResumen)));
   if(monedaSync==='pesos'&&movSync){
-    cqLanzarSyncMaterialesCaja(movSync,oldSync);
     if(!sincronizarComision)cqLanzarSyncMovimiento(movSync,labelDeuda(monedaSync),oldSync);
+    cqLanzarSyncMaterialesCaja(movSync,oldSync);
   }
   if(sincronizarComision){
     try{
@@ -7495,17 +7529,23 @@ async function cqVerifyCajaChicaIntegration(payload){
     return payload.active?found:!found;
   }catch(e){return false;}
 }
+function cqCajaChicaDebeSincronizar(activo,anterior){
+  // Una alta sin Caja Chica no necesita crear una integración inactiva.
+  // Conservar bajas y reintentos de cualquier vínculo previo/histórico.
+  return !!(activo||(anterior&&(anterior.cajaChicaIngreso===true||
+    (anterior.cajaChicaSyncEstado&&anterior.cajaChicaSyncEstado!=='no'))));
+}
 async function cqSyncIngresoCajaChicaDesdeFondo(mov,activo){
   if(!mov)return;
   var actualInicio=cqCajaMovimientoActualPorId(mov.id);
   if(actualInicio)mov=actualInicio;
   else return;
   var payload=cqCajaChicaIntegrationPayload(mov,activo);
+  var cambioCC=mov.cajaChicaIngreso!==!!activo||mov.cajaChicaSyncEstado!=='pendiente'||!!mov.cajaChicaSyncError;
   mov.cajaChicaIngreso=!!activo;
   mov.cajaChicaSyncEstado='pendiente';
   mov.cajaChicaSyncError='';
-  persist();
-  try{renderFondo('fondo-pesos');}catch(_e){}
+  if(cambioCC){persist();try{renderFondo('fondo-pesos');}catch(_e){}}
   try{
     await cqUpsertCajaChicaIntegration(payload);
     var escritoEnCajaChica=false;
@@ -7521,7 +7561,7 @@ async function cqSyncIngresoCajaChicaDesdeFondo(mov,activo){
     // No dejamos el punto titilando si el estado de Caja Chica tarda en persistir.
     var verificadoEnEstado=escritoEnCajaChica || await cqVerifyCajaChicaIntegration(payload);
     var ok=payload.active!==false ? true : verificadoEnEstado;
-    var ccEstado=ok?'ok':'pendiente';
+    var ccEstado=ok?(activo?'ok':'no'):'pendiente';
     var ccError=ok?'':'Integración enviada; Caja Chica la confirmará al sincronizar.';
     mov.cajaChicaSyncEstado=ccEstado;mov.cajaChicaSyncError=ccError;
     var ccActual=cqCajaPatchMovimientoActual(mov.id,{cajaChicaIngreso:!!activo,cajaChicaSyncEstado:ccEstado,cajaChicaSyncError:ccError},mov);
@@ -8038,7 +8078,7 @@ async function guardarGastoFondo(){
       var descGuardar=esPagoUsd?conceptoPagoUsd:desc;
       DB[cfg.movs][idx]=Object.assign({},DB[cfg.movs][idx],{monto:monto,desc:descGuardar,fecha:fecha,updatedPor:CURRENT_USER,updatedAt:new Date().toISOString()},imp,comisionCaja,(tc?{tc:tc}:{}));
       movSync=DB[cfg.movs][idx];
-      if(gfTipo==='fondo-pesos'){movSync.cajaChicaIngreso=!!ingresoCajaChicaSolicitado;movSync.cajaChicaSyncEstado=ingresoCajaChicaSolicitado||(oldSync&&oldSync.cajaChicaIngreso)?'pendiente':'no';movSync.cajaChicaSyncError='';}
+      if(gfTipo==='fondo-pesos'){movSync.cajaChicaIngreso=!!ingresoCajaChicaSolicitado;movSync.cajaChicaSyncEstado=cqCajaChicaDebeSincronizar(ingresoCajaChicaSolicitado,oldSync)?'pendiente':'no';movSync.cajaChicaSyncError='';}
       if(oldSync.usdPurpose==='imputacion'&&!esImputacion){
         Object.assign(movSync,{imputaciones:[],imputacionPendienteGastos:false,imputacionRubro:'',imputacionRubroLabel:'',imputacionSubrubro:'',imputacionSubrubroLabel:'',imputacionComentario:'',gastosSyncEstado:'no',gastosSyncError:'',materialesAgregar:false,materialesCantidades:[],materialesProducto:null,materialesSyncEstado:'no',panolAgregar:false,panolSinPrecio:false,panolCantidad:0,panolProducto:null,panolSyncEstado:'no'});
       }
@@ -8127,10 +8167,10 @@ async function guardarGastoFondo(){
     cqLanzarSyncMaterialesCaja(movSync,oldSync);
   }
   if(integraNormal&&movSync){
-    cqLanzarSyncMaterialesCaja(movSync,oldSync);
     if(!sincronizarComision)cqLanzarSyncMovimiento(movSync,labelFondo(tipoSync),oldSync);
+    cqLanzarSyncMaterialesCaja(movSync,oldSync);
   }
-  if(tipoSync==='fondo-pesos'&&movSync){
+  if(tipoSync==='fondo-pesos'&&movSync&&cqCajaChicaDebeSincronizar(ingresoCajaChicaSolicitado,oldSync)){
     await cqSyncIngresoCajaChicaDesdeFondo(movSync,ingresoCajaChicaSolicitado);
   }
   if(sincronizarComision){
@@ -9937,10 +9977,12 @@ function cqReporteEditar(boton){
   function lanzarPanol(mov,oldMov){
     if(!mov)return;
     var actual=cqCajaMovimientoActualPorId(mov.id);if(!actual)return;mov=actual;
+    // Sin entrada actual ni anterior no hay nada que escribir en Pañol.
+    if(!mov.panolAgregar&&!(oldMov&&oldMov.panolAgregar))return;
     if(mov.panolAgregar){
       var cambio=mov.panolSyncEstado!=='pendiente'||!!mov.panolSyncError;
       mov.panolSyncEstado='pendiente';mov.panolSyncError='';
-      if(cambio)persist();renderCurrent();
+      if(cambio){persist();renderCurrent();}
     }
     syncPanol(mov,oldMov).catch(function(e){
       console.warn('Caja → Pañol',e);var err=String(e&&e.message||e),at=new Date().toISOString();
@@ -10051,7 +10093,10 @@ function cqReporteEditar(boton){
           await cqUpsertGastoObra(imp.obraId,payload,false);
         }
         if(await cqConfirmarGastoCajaEnObra(mov,imp,desdeServidor))return true;
-      }catch(e){ultimoError=e;}
+      }catch(e){
+        if(e&&e.code==='CQ_GASTOS_VALIDACION')throw e;
+        ultimoError=e;
+      }
     }
     if(ultimoError)throw ultimoError;
     throw new Error('Gastos no confirmó el vínculo '+String(payload.id));
@@ -10077,7 +10122,7 @@ function cqReporteEditar(boton){
 
   // Cola corta por ID: el botón y la reparación en segundo plano no escriben
   // en paralelo el mismo movimiento dentro de esta sesión.
-  var cqGastosEnCurso=new Map();
+  var cqGastosEnCurso=new Map(),cqGastosEnCursoHuellas=new Map();
   var cqGastosRetryTimers=new Map(),cqGastosRetryCount=new Map();
   function cqProgramarRetry(id,contexto){
     if(cqGastosRetryTimers.has(id))return;
@@ -10092,13 +10137,19 @@ function cqReporteEditar(boton){
   }
   cqSyncMovimientoGastos=function(mov,contexto,oldMov){
     if(!mov)return Promise.resolve(false);
-    var id=String(mov.id),prev=cqGastosEnCurso.get(id)||Promise.resolve();
+    var id=String(mov.id),actual=cqCajaMovimientoActualPorId(id);
+    if(!actual)return Promise.resolve(false);
+    var anteriores=cqGastosObrasImputadas(oldMov).concat(cqGastosObrasPendientes(oldMov));
+    var huella=JSON.stringify([cqCajaHuellaDatos(actual),cqGastosObrasPendientes(actual),Array.from(new Set(anteriores)).sort()]);
+    var enCurso=cqGastosEnCurso.get(id);
+    if(enCurso&&cqGastosEnCursoHuellas.get(id)===huella)return enCurso;
+    var prev=enCurso||Promise.resolve();
     var tarea=prev.catch(function(){}).then(function(){
       return cqSincronizarGastoCajaVigente(id,contexto,oldMov);
     });
-    cqGastosEnCurso.set(id,tarea);
-    function liberar(){if(cqGastosEnCurso.get(id)===tarea)cqGastosEnCurso.delete(id);}
-    tarea.then(function(ok){liberar();if(ok){cqGastosRetryCount.delete(id);if(cqGastosRetryTimers.has(id)){clearTimeout(cqGastosRetryTimers.get(id));cqGastosRetryTimers.delete(id);}}},function(){liberar();cqProgramarRetry(id,contexto);});
+    cqGastosEnCurso.set(id,tarea);cqGastosEnCursoHuellas.set(id,huella);
+    function liberar(){if(cqGastosEnCurso.get(id)===tarea){cqGastosEnCurso.delete(id);cqGastosEnCursoHuellas.delete(id);}}
+    tarea.then(function(ok){liberar();if(ok){cqGastosRetryCount.delete(id);if(cqGastosRetryTimers.has(id)){clearTimeout(cqGastosRetryTimers.get(id));cqGastosRetryTimers.delete(id);}}},function(e){liberar();if(!e||e.code!=='CQ_GASTOS_VALIDACION')cqProgramarRetry(id,contexto);});
     return tarea;
   };
 
@@ -10115,12 +10166,14 @@ function cqReporteEditar(boton){
       mov=cqCajaMovimientoActualPorId(id);
       if(!mov)return false;
       pendientes=cqGastosObrasPendientes(mov);
+      var listaRemota=cqGastosObrasPendientes(cqCajaMovRemoto(cqCajaLastRemoteDB,id));
+      if(!pendientes.every(function(obra){return listaRemota.includes(obra);}))throw new Error('Caja no confirmó todas las obras anteriores');
     }
     var noAgregar=mov.imputacionPendienteGastos===false;
-    if(!noAgregar&&!cqCajaTCValido(mov.tc))throw new Error('Falta TC histórico. Corregí el movimiento en Caja.');
+    if(!noAgregar&&!cqCajaTCValido(mov.tc))throw cqGastosErrorValidacion('Falta TC histórico. Corregí el movimiento en Caja.');
     var nuevas=!noAgregar&&Array.isArray(mov.imputaciones)?mov.imputaciones:[];
     function huella(m){
-      return JSON.stringify([m.updatedAt,m.imputacionPendienteGastos,m.imputaciones,cqGastosObrasPendientes(m)]);
+      return JSON.stringify([cqCajaHuellaDatos(m),cqGastosObrasPendientes(m)]);
     }
     var revision=huella(mov);
     function vigente(){
@@ -10128,14 +10181,16 @@ function cqReporteEditar(boton){
       return actual&&huella(actual)===revision;
     }
     if(!noAgregar&&(!nuevas.length||nuevas.some(function(x){return !x||!x.obraId;}))){
-      throw new Error('El gasto está marcado para Gastos pero no tiene obra/imputación');
+      throw cqGastosErrorValidacion('El gasto está marcado para Gastos pero no tiene obra/imputación');
     }
     var actuales=new Set(nuevas.map(function(x){return String(x.obraId);}));
     var retirar=pendientes.filter(function(obraId){return !actuales.has(obraId);});
 
-    cqCajaPatchMovimientoActual(id,{gastosSyncEstado:'pendiente',gastosSyncError:''});
-    try{try{localStorage.setItem(DB_KEY,JSON.stringify(DB));}catch(e){console.warn('Caja: caché local no disponible',e);}}catch(_e){}
-    renderCurrent();
+    if(mov.gastosSyncEstado!=='pendiente'||mov.gastosSyncError){
+      cqCajaPatchMovimientoActual(id,{gastosSyncEstado:'pendiente',gastosSyncError:''});
+      try{localStorage.setItem(DB_KEY,JSON.stringify(DB));}catch(e){console.warn('Caja: caché local no disponible',e);}
+      renderCurrent();
+    }
     for(var i=0;i<retirar.length;i++){
       if(!vigente())return false;
       var obraId=retirar[i];
@@ -10167,9 +10222,18 @@ function cqReporteEditar(boton){
     return !!actual;
   }
 
-  var cqRepairRunning=false;
+  var cqRepairRunning=false,cqRepairTimer=null;
+  function cqGastosPrimerPlanoOcupado(){
+    return cqGastosEnCurso.size>0||cqCajaGastosActivos>0||firebaseSaving||
+      cqCajaBorradoEnCurso||Date.now()-cqCajaUltimaActividad<2500;
+  }
+  function cqProgramarReparacionGastos(ms){
+    if(cqRepairTimer!==null)return;
+    cqRepairTimer=setTimeout(function(){cqRepairTimer=null;cqRepararPendientesGastosCaja();},ms);
+  }
   async function cqRepararPendientesGastosCaja(){
     if(cqRepairRunning||cqCajaConflictoPendiente||!window._cqFirebaseReady||!window._cqFirebase||!cqCajaRemoteLoaded)return;
+    if(cqGastosPrimerPlanoOcupado()){cqProgramarReparacionGastos(2500);return;}
     cqRepairRunning=true;
     try{
       // CQ v4 — NO recorrer los cientos de movimientos verdes.
@@ -10194,6 +10258,7 @@ function cqReporteEditar(boton){
       // Máximo 12 por tanda para no bloquear una carga nueva ni saturar Firebase.
       var limite=Math.min(movs.length,12);
       for(var i=0;i<limite;i++){
+        if(cqGastosPrimerPlanoOcupado()){cqProgramarReparacionGastos(2500);break;}
         var m=movs[i];
         var vigente=cqCajaMovimientoActualPorId(m.id);
         if(!vigente||cqCajaBorradoEnCurso||cqGastosEnCurso.has(String(vigente.id)))continue;
@@ -10211,13 +10276,13 @@ function cqReporteEditar(boton){
           await cqSyncMovimientoGastos(vigente,'Caja',null);
         }catch(e){
           var err=String(e&&e.message||e);
-          cqCajaPatchMovimientoActual(vigente.id,{gastosSyncEstado:'error',gastosSyncError:err,gastosSyncAt:new Date().toISOString()});
-          persist();renderCurrent();
+          var afectado=cqCajaPatchMovimientoActual(vigente.id,{gastosSyncEstado:'error',gastosSyncError:err,gastosSyncAt:new Date().toISOString()},vigente);
+          if(afectado){persist();renderCurrent();}
           console.warn('Caja → Gastos: reparación pendiente',vigente.id,e);
         }
       }
       // Si quedaron más pendientes históricos, seguir luego sin trabar la UI ni una carga nueva.
-      if(movs.length>limite)setTimeout(cqRepararPendientesGastosCaja,1800);
+      if(movs.length>limite)cqProgramarReparacionGastos(2500);
     }finally{
       cqRepairRunning=false;
     }
