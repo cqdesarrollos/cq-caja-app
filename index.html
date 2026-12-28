@@ -7,6 +7,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+<meta name="cq-build" content="caja-v2-r5-produccion">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>CQ Caja · CQ Desarrollos</title>
@@ -228,6 +229,10 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, getDocFromServer, setDoc, onSnapshot, runTransaction, FieldPath, arrayUnion } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
+if(location.protocol!=='https:'||location.hostname!=='cqdesarrollos.github.io'){
+  document.body.textContent='Abrí Caja Gerencia desde el sitio HTTPS de CQ Desarrollos.';
+  throw new Error('Sitio no autorizado');
+}
 const cfg={
   apiKey:"AIzaSyAf7vM8Og4jSe7QGHQUK-afvuXka9MCKU8",
   authDomain:"cq-mano-de-obra.firebaseapp.com",
@@ -236,6 +241,479 @@ const cfg={
   messagingSenderId:"502127540211",
   appId:"1:502127540211:web:8daefc75bdaafad412c486"
 };
+const cqMotorV2=(()=>{
+/* CQ Caja Gerencia V2: motor de bloques, sin Firebase ni escrituras.
+   R5: motor de partición y reconstrucción de Caja. */
+const SOURCE=["cq_caja","gastos_compartidos_v1"], TARGET="cq_caja_gerencia_v2", LIMIT=1048576, BLOCK_LIMIT=240*1024;
+const KEYS=["deudaPesos","deudaUsd","fondoPesosMovs","fondoUsdMovs","santanderMovs","santanderUsdMovs"];
+const enc=new TextEncoder();
+function stringSize(v){return enc.encode(v).length+1;}
+function docNameSize(path){return 16+path.split("/").reduce((s,k)=>s+stringSize(k),0);}
+function isMap(v){return !!v&&typeof v==="object"&&(Object.getPrototypeOf(v)===Object.prototype||Object.getPrototypeOf(v)===null);}
+function size(v){
+  if(v===null||typeof v==="boolean")return 1;
+  if(typeof v==="number")return 8;
+  if(typeof v==="string")return stringSize(v);
+  if(Array.isArray(v))return v.reduce((sum,x)=>sum+size(x),0);
+  if(isMap(v))return 32+Object.entries(v).reduce((sum,[k,x])=>sum+stringSize(k)+size(x),0);
+  throw new Error("Tipo de dato especial no compatible con esta etapa. No se copiará nada.");
+}
+function docSize(path,v){return docNameSize(path)+size(v);}
+function canonical(v){
+  if(v===null||typeof v==="boolean"||typeof v==="string")return JSON.stringify(v);
+  if(typeof v==="number"){
+    if(!Number.isFinite(v)||Object.is(v,-0)||Number.isInteger(v)&&!Number.isSafeInteger(v))throw new Error("Número no representable sin pérdida; operación detenida.");
+    return JSON.stringify(v);
+  }
+  if(Array.isArray(v))return "["+v.map(canonical).join(",")+"]";
+  if(isMap(v))return "{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canonical(v[k])).join(",")+"}";
+  throw new Error("Tipo de dato especial no compatible con esta etapa.");
+}
+async function digest(text){
+  const bytes=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(text)));
+  return Array.from(bytes,n=>n.toString(16).padStart(2,"0")).join("");
+}
+function assertSource(raw){
+  if(!isMap(raw)||!isMap(raw.db)||!KEYS.every(k=>Array.isArray(raw.db[k])))throw new Error("Documento de Caja Gerencia incompleto o inesperado.");
+  canonical(raw);
+  const ids=new Set();
+  for(const k of KEYS)for(const m of raw.db[k]){
+    if(!isMap(m)||m.id===null||m.id===undefined||String(m.id)==="")throw new Error("Movimiento sin ID. No se copiará nada.");
+    const id=String(m.id);
+    if(ids.has(id))throw new Error("ID repetido en Caja. No se copiará nada.");
+    ids.add(id);
+    if(typeof m.fecha!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(m.fecha)||!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/.test(m.fecha))throw new Error("Fecha de movimiento no válida. No se copiará nada.");
+  }
+  return ids.size;
+}
+function partition(raw,generation){
+  const count=assertSource(raw);
+  const header=Object.fromEntries(Object.entries(raw).filter(([k])=>k!=="db"));
+  const dbMeta=Object.fromEntries(Object.entries(raw.db).filter(([k])=>!KEYS.includes(k)));
+  const buckets=new Map();
+  for(const account of KEYS)for(let index=0;index<raw.db[account].length;index++){
+    const mov=raw.db[account][index], month=mov.fecha.slice(0,7), key=account+"|"+month;
+    if(!buckets.has(key))buckets.set(key,{account,month,rows:[]});
+    buckets.get(key).rows.push({index,mov});
+  }
+  const blocks=[];
+  for(const {account,month,rows} of buckets.values()){
+    let ordinal=0,block=null,blockId="",used=0;
+    const next=()=>{
+      ordinal++;blockId=generation+"__"+account+"__"+month+"__"+String(ordinal).padStart(3,"0");
+      block={schemaVersion:2,estado:"staging",generacion:generation,cuenta:account,periodo:month,fragmento:ordinal,posiciones:[],movimientos:[]};
+      used=docSize(TARGET+"/"+blockId,block);
+    };
+    const finish=()=>{if(block&&block.movimientos.length)blocks.push({id:blockId,data:block});};
+    next();
+    for(const row of rows){
+      // Un array ocupa la suma de sus elementos. La posición es un entero
+      // Firestore de 8 bytes y cada movimiento aporta su tamaño calculado.
+      const delta=8+size(row.mov);
+      if(used+delta>BLOCK_LIMIT){
+        if(!block.movimientos.length)throw new Error("Un movimiento supera el tamaño de seguridad del bloque.");
+        finish();next();
+        if(used+delta>BLOCK_LIMIT)throw new Error("Un movimiento supera el tamaño de seguridad del bloque.");
+      }
+      block.posiciones.push(row.index);block.movimientos.push(row.mov);used+=delta;
+    }
+    finish();
+  }
+  return {count,header,dbMeta,blocks};
+}
+function assemble(meta,blocks){
+  if(!isMap(meta)||!isMap(meta.cabecera)||!isMap(meta.dbMeta)||!Array.isArray(meta.bloques)||blocks.length!==meta.bloques.length)throw new Error("Metadatos de copia incompletos.");
+  const groups=new Map(KEYS.map(k=>[k,[]])),seen=new Set();
+  for(let i=0;i<blocks.length;i++){
+    const {id,data:b}=blocks[i],desc=meta.bloques[i];
+    if(!b||!desc||id!==desc.id||seen.has(id)||b.generacion!==meta.generacion||b.cuenta!==desc.cuenta||b.periodo!==desc.periodo||b.fragmento!==desc.fragmento||!groups.has(b.cuenta)||!Array.isArray(b.movimientos)||!Array.isArray(b.posiciones)||b.movimientos.length!==b.posiciones.length||b.movimientos.length!==desc.movimientos)throw new Error("Bloque de copia inconsistente.");
+    seen.add(id);
+    for(let j=0;j<b.movimientos.length;j++)groups.get(b.cuenta).push([b.posiciones[j],b.movimientos[j]]);
+  }
+  const ledger={...meta.dbMeta};
+  for(const k of KEYS){
+    const rows=groups.get(k).sort((a,b)=>a[0]-b[0]);
+    if(rows.some((entry,i)=>entry[0]!==i))throw new Error("Falta una posición original o hay una duplicada.");
+    ledger[k]=rows.map(x=>x[1]);
+  }
+  const raw={...meta.cabecera,db:ledger};
+  if(assertSource(raw)!==meta.movimientos)throw new Error("Cantidad de movimientos distinta en la reconstrucción.");
+  return raw;
+}
+async function makePlan(raw,generation){
+  const sourceCanonical=canonical(raw), sourceHash=await digest(sourceCanonical);
+  const {count,header,dbMeta,blocks}=partition(raw,generation);
+  const blockMeta=await Promise.all(blocks.map(async b=>({id:b.id,cuenta:b.data.cuenta,periodo:b.data.periodo,fragmento:b.data.fragmento,movimientos:b.data.movimientos.length,bytes:docSize(TARGET+"/"+b.id,b.data),sha256:await digest(canonical(b.data))})));
+  const metaId=generation+"__meta";
+  const meta={schemaVersion:2,estado:"staging",generacion:generation,origen:{ruta:SOURCE.join("/"),sha256:sourceHash,revision:raw.revision??null,updatedAt:raw.updatedAt??null},cabecera:header,dbMeta,bloques:blockMeta,movimientos:count,preparadoEn:new Date().toISOString()};
+  if(docSize(TARGET+"/"+metaId,meta)>BLOCK_LIMIT)throw new Error("Metadatos demasiado grandes; revisar el diseño antes de copiar.");
+  const reconstructed=assemble(meta,blocks);
+  if(canonical(reconstructed)!==sourceCanonical)throw new Error("La reconstrucción local no coincide exactamente con la Caja.");
+  const largest=Math.max(docSize(TARGET+"/"+metaId,meta),...blockMeta.map(b=>b.bytes));
+  const docs=[{id:metaId,data:meta},...blocks];
+  if(docs.length>199||docs.reduce((t,b)=>t+docSize(TARGET+"/"+b.id,b.data),0)>6*1024*1024)throw new Error("Copia demasiado grande para esta etapa de prueba; no escribir.");
+  return {generation,count,sourceCanonical,sourceHash,metaId,meta,blocks,docs,largest};
+}
+
+// El estado activo se decide mediante metadatos/puntero. Los bloques conservan
+// su formato original de preparación y sólo se reescriben si cambia contenido.
+async function verificarGeneracion(meta,blocks){
+  if(!["staging","active"].includes(meta?.estado)||meta.schemaVersion!==2||typeof meta.generacion!=="string"||!Array.isArray(meta.bloques))throw new Error("Generación inválida");
+  const ids=new Set();
+  if(blocks.length!==meta.bloques.length)throw new Error("Cantidad de bloques incompleta");
+  for(let i=0;i<blocks.length;i++){
+    const b=blocks[i],d=meta.bloques[i];
+    if(!b||!d||b.id!==d.id||ids.has(b.id)||!b.id.startsWith(meta.generacion+"__")||b.data?.schemaVersion!==2)throw new Error("Identidad de bloque inválida");
+    if(await digest(canonical(b.data))!==d.sha256||docSize(TARGET+"/"+b.id,b.data)!==d.bytes)throw new Error("Contenido de bloque alterado");
+    ids.add(b.id);
+  }
+  const raw=assemble(meta,blocks),hash=await digest(canonical(raw));
+  const expected=meta.estado==="staging"?meta.origen:meta.actual;
+  if(!expected||expected.sha256!==hash||Number(expected.revision??0)!==Number(raw.revision??0))throw new Error("Huella o revisión de generación incorrecta");
+  return {raw,hash};
+}
+async function activarEnMemoria(meta,blocks){
+  const {raw,hash}=await verificarGeneracion(meta,blocks);
+  if(meta.estado!=="staging")throw new Error("Sólo es posible preparar una generación de staging");
+  return {...meta,estado:"active",actual:{sha256:hash,revision:raw.revision??null,updatedAt:raw.updatedAt??null}};
+}
+// Mantener un único documento de control y sólo los bloques modificados.
+// No borrar bloques; los desreferenciados quedan fuera de la lectura activa.
+async function prepararActualizacion(meta,blocks,nextRaw){
+  if(meta.estado!=="active")throw new Error("Generación no activa: escritura bloqueada");
+  const {raw:previous}=await verificarGeneracion(meta,blocks);
+  const oldRev=Number(previous.revision),newRev=Number(nextRaw.revision);
+  if(!Number.isSafeInteger(oldRev)||!Number.isSafeInteger(newRev)||newRev!==oldRev+1)throw new Error("Revisión no consecutiva: escritura bloqueada");
+  const next=await makePlan(nextRaw,meta.generacion);
+  const newMeta={...next.meta,estado:"active",origen:meta.origen,preparadoEn:meta.preparadoEn,actual:{sha256:next.sourceHash,revision:newRev,updatedAt:nextRaw.updatedAt??null}};
+  if(docSize(TARGET+"/"+next.metaId,newMeta)>BLOCK_LIMIT)throw new Error("Documento de control cerca del límite");
+  const oldById=new Map(blocks.map(b=>[b.id,b.data])),newIds=new Set(next.blocks.map(x=>x.id));
+  const changed=next.blocks.filter(b=>!oldById.has(b.id)||canonical(oldById.get(b.id))!==canonical(b.data));
+  const retired=blocks.filter(b=>!newIds.has(b.id)).map(b=>b.id);
+  const result=await verificarGeneracion(newMeta,next.blocks);
+  if(canonical(result.raw)!==canonical(nextRaw))throw new Error("Reconstrucción de escritura no coincide");
+  return {metaId:next.metaId,meta:newMeta,blocks:next.blocks,changed,retired,totalWrites:changed.length+1,estimatedWriteBytes:docSize(TARGET+"/"+next.metaId,newMeta)+changed.reduce((n,b)=>n+docSize(TARGET+"/"+b.id,b.data),0)};
+}
+
+const createCajaAdapter=(()=>{
+/* CQ Caja Gerencia V2 — R5. Conserva el contrato de datos original. */
+
+const LEGACY=SOURCE.join('/'),ACTIVE='control_activo',BACKUPS='cq_caja_backups';
+const clone=v=>JSON.parse(canonical(v));
+const isMap=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+const validId=x=>typeof x==='string'&&/^[A-Za-z0-9_-]+$/.test(x);
+const validGen=x=>validId(x)&&/^prep_(?!test_)/.test(x);
+function createCajaAdapter(sdk,db,{mode='isolated'}={}){
+  // Impide iniciar el adaptador fuera del sitio y proyecto de CQ.
+  const esProduccion=mode==='production'&&sdk.__cqProduction===true&&typeof location!=='undefined'&&location.protocol==='https:'&&location.hostname==='cqdesarrollos.github.io'&&db?.app?.options?.projectId==='cq-mano-de-obra';
+  if(!esProduccion)throw Error('Entorno de Caja Gerencia no autorizado');
+  let capacidad=null;
+  // Un error de integridad durante lecturas cruzadas NO es necesariamente
+  // corrupción: otra transacción pudo actualizar el manifiesto y los bloques
+  // entre las lecturas. Sólo se reintenta si una lectura REAL del servidor
+  // demuestra un avance de revisión. No se relaja ninguna comprobación.
+  const MAX_REINTENTOS_REVISION=3;
+  class RevisionEnCurso extends Error{
+    constructor(anterior,nueva,cause){
+      super('Caja cambió durante la lectura; repetir transacción completa',{cause});
+      this.name='RevisionEnCurso';this.code='CQ_CAJA_REVISION_EN_CURSO';
+      this.anterior=anterior;this.nueva=nueva;
+    }
+  }
+  const revisionMeta=m=>m?.actual?.revision;
+  const metaActivaValida=(m,g)=>m?.schemaVersion===2&&m.generacion===g&&m.estado==='active'
+    &&m.soloPrueba!==true&&m.tipo!=='backup'&&Number.isSafeInteger(revisionMeta(m))
+    &&revisionMeta(m)>=0&&typeof m.actual.sha256==='string'&&/^[a-f0-9]{64}$/.test(m.actual.sha256);
+  const tcValido=p=>p?.schemaVersion===2&&p.estado==='active'&&Number.isSafeInteger(p.revision)
+    &&p.revision>=0&&Number.isFinite(p.db?.lastTC)&&p.db.lastTC>0;
+  let totalReintentosRevision=0;
+  async function volverSiCambio(meta,error,puenteAnterior){
+    const rev=revisionMeta(meta);
+    if(!metaActivaValida(meta,meta?.generacion))throw error;
+    // La relectura sólo confirma el motivo del reintento. NO se usa para
+    // componer la escritura ni se mezclan datos de distintas transacciones.
+    let vigente;
+    try{vigente=confirm(await sdk.getDocFromServer(ref(meta.generacion+'__meta')),'revisión de Caja');}
+    catch(_e){throw error;}
+    if(!metaActivaValida(vigente,meta.generacion))throw error;
+    const nueva=revisionMeta(vigente);
+    if(nueva>rev&&vigente.actual.sha256!==meta.actual.sha256)throw new RevisionEnCurso(rev,nueva,error);
+    // Si el manifiesto ya era nuevo pero el TC paralelo era anterior,
+    // verificar también que avanzó el documento de TC compartido.
+    if(nueva===rev&&vigente.actual.sha256===meta.actual.sha256&&tcValido(puenteAnterior)){
+      let p;
+      try{p=confirm(await sdk.getDocFromServer(sdk.doc(db,'cq_caja_publica','tipo_cambio')),'revisión de TC');}
+      catch(_e){throw error;}
+      if(tcValido(p)&&p.revision>puenteAnterior.revision&&p.revision<=rev
+        &&p.db.lastTC===meta.dbMeta?.lastTC)throw new RevisionEnCurso(puenteAnterior.revision,p.revision,error);
+    }
+    throw error; // manifiesto estable: conservar el error real de integridad.
+  }
+  async function transaccionConsistente(nativeDb,callback){
+    for(let reintento=0;;reintento++){
+      try{return await sdk.runTransaction(nativeDb,callback);}
+      catch(e){
+        // Nunca repetir otros errores, permisos, conflictos de edición ni
+        // fallos de confirmación de una escritura: sólo lecturas demostradas
+        // obsoletas ANTES de preparar cualquier escritura de la operación.
+        if(!(e instanceof RevisionEnCurso))throw e;
+        if(reintento>=MAX_REINTENTOS_REVISION){
+          const fin=new Error('Caja muy activa: no se pudo confirmar una revisión consistente. Reintentá.',{cause:e});
+          fin.code='CQ_CAJA_REVISION_REINTENTOS_AGOTADOS';throw fin;
+        }
+        totalReintentosRevision++;
+        console.info('CQ Caja V2 · reintento de revisión concurrente',{intento:reintento+1,anterior:e.anterior,nueva:e.nueva});
+        // Pequeña espera escalonada para evitar que los dos clientes vuelvan
+        // a competir al mismo tiempo. En pruebas en memoria no se duerme.
+        if(!esLocal)await new Promise(r=>setTimeout(r,60*2**reintento+Math.floor(Math.random()*50)));
+      }
+    }
+  }
+  const ref=id=>{if(!validId(id))throw Error('ID de bloque inválido');return sdk.doc(db,TARGET,id);};
+  const isCaja=r=>r?.path===LEGACY;
+  const isBackup=r=>r?.path?.startsWith(BACKUPS+'/')&&r.path.split('/').length===2;
+  const confirm=(s,label)=>{if(!s?.exists()||s.metadata?.fromCache||s.metadata?.hasPendingWrites)throw Error('Lectura no confirmada: '+label);return s.data();};
+  const virtual=(r,data)=>({id:r.id,ref:r,exists:()=>data!=null,data:()=>data==null?undefined:clone(data),metadata:{fromCache:false,hasPendingWrites:false}});
+  async function readGen(get,g,mode){
+    if(!validId(g)||(!(validGen(g))&&!(mode==='backup'&&g.startsWith('bak_'))))throw Error('Generación inválida');
+    const metaId=g+'__meta',meta=confirm(await get(ref(metaId)),metaId);
+    if(meta.generacion!==g||meta.estado!==(mode==='backup'?'staging':'active')||!Array.isArray(meta.bloques)||meta.bloques.length>199||meta.bloques.some(b=>!validId(b?.id)||b.id===metaId||!b.id.startsWith(g+'__')))throw Error('Manifiesto inválido');
+    if(mode==='backup'?(meta.tipo!=='backup'):meta.soloPrueba===true||meta.tipo==='backup')throw Error('Tipo de generación inválido');
+    const blocks=await Promise.all(meta.bloques.map(async b=>({id:b.id,data:confirm(await get(ref(b.id)),b.id)})));
+    let verificado;
+    try{verificado=await verificarGeneracion(meta,blocks);}
+    catch(e){if(mode==='active')await volverSiCambio(meta,e);throw e;}
+    const {raw,hash}=verificado;
+    return {raw,hash,meta,blocks,metaId,g};
+  }
+  async function current(get){
+    const c=confirm(await get(ref(ACTIVE)),ACTIVE);
+    if(c.schemaVersion!==2||c.estado!=='active'||!validGen(c.generacion)||c.metaId!==c.generacion+'__meta')throw Error('Caja V2 no disponible. No se utiliza la versión anterior.');
+    const [s,puente]=await Promise.all([readGen(get,c.generacion,'active'),get(sdk.doc(db,'cq_caja_publica','tipo_cambio'))]);
+    const p=confirm(puente,'tipo de cambio compartido');
+    if(!tcValido(p)||p.revision>Number(s.raw.revision)||p.db.lastTC!==Number(s.raw.db.lastTC))
+      await volverSiCambio(s.meta,Error('Caja V2 y tipo de cambio compartido inconsistentes'),p);
+    const bytes=[docSize(TARGET+'/'+ACTIVE,c),docSize(TARGET+'/'+s.metaId,s.meta),...s.meta.bloques.map(b=>b.bytes)];
+    capacidad={max:Math.max(...bytes),total:bytes.reduce((a,b)=>a+b,0),bloques:s.blocks.length,revision:Number(s.raw.revision)};
+    return {...s,control:c};
+  }
+  function backupGen(r){if(!validId(r.id))throw Error('Backup ID inválido');return 'bak_'+r.id;}
+  async function readBackup(get,r){
+    const g=backupGen(r),s=await get(ref(g+'__meta'));
+    if(!s.exists())return get(r); // lectura de respaldos históricos solamente
+    const b=await readGen(get,g,'backup');
+    return virtual(r,b.raw);
+  }
+  async function get(r){
+    if(isCaja(r))return transaccionConsistente(db,async tx=>virtual(r,(await current(x=>tx.get(x))).raw));
+    if(isBackup(r))return sdk.runTransaction(db,tx=>readBackup(x=>tx.get(x),r));
+    return sdk.getDocFromServer(r);
+  }
+  async function backupSet(r,v){
+    const g=backupGen(r);
+    const p=await makePlan(v,g),m={...p.meta,tipo:'backup'};
+    return sdk.runTransaction(db,async tx=>{
+      const existing=await tx.get(ref(p.metaId));if(existing.exists())throw Error('El backup V2 ya existe; no se sobrescribe');
+      const old=await tx.get(r);if(old.exists())throw Error('El backup histórico ya existe; no se sobrescribe');
+      const checks=await Promise.all(p.blocks.map(x=>tx.get(ref(x.id))));if(checks.some(x=>x.exists()))throw Error('Bloques de backup preexistentes');
+      for(const b of p.blocks)tx.set(ref(b.id),b.data);
+      tx.set(ref(p.metaId),m);
+    });
+  }
+  function transaction(nativeDb,callback){
+    return transaccionConsistente(nativeDb,async native=>{
+      let state=null,write=null,writing=false;
+      const queued=[];
+      const getState=()=>state||(state=current(r=>native.get(r)));
+      function enqueue(kind,r,args){
+        writing=true;
+        if(isCaja(r)){
+          if(!state||write)throw Error('Escritura Caja V2 no autorizada');
+          if(kind!=='set'||args.length!==1||!isMap(args[0]))throw Error('Caja V2 requiere el documento virtual completo');
+          write=clone(args[0]);
+        }else{
+          if(isBackup(r)||r?.path?.startsWith(TARGET+'/'))throw Error('Escritura directa a estructura protegida no permitida');
+          queued.push({kind,r,args});
+        }
+        return facade;
+      }
+      const facade={
+        get:async r=>{if(writing)throw Error('Lectura después de escritura');return isCaja(r)?virtual(r,(await getState()).raw):native.get(r);},
+        set:(r,...a)=>enqueue('set',r,a),update:(r,...a)=>enqueue('update',r,a),delete:r=>enqueue('delete',r,[])
+      };
+      const result=await callback(facade);
+      if(write){
+        const old=await getState(),rev=Number(old.raw.revision);
+        if(Number(write.revision)!==rev+1)throw Error('Revisión no consecutiva');
+        const p=await prepararActualizacion(old.meta,old.blocks,write);
+        for(const b of p.changed)native.set(ref(b.id),b.data);
+        native.set(ref(p.metaId),p.meta);
+        // Proyección mínima, sin saldos ni movimientos, para TC de Caja Chica y Pañol.
+        const tc=Number(write.db.lastTC);
+        if(Number.isFinite(tc)&&tc>0&&tc!==Number(old.raw.db.lastTC))native.set(sdk.doc(db,'cq_caja_publica','tipo_cambio'),{schemaVersion:2,estado:'active',db:{lastTC:tc},revision:write.revision,updatedAt:write.updatedAt});
+      }
+      for(const w of queued)native[w.kind](w.r,...w.args);
+      return result;
+    });
+  }
+  function onSnapshot(r,options,next,error){
+    if(typeof options==='function'){error=next;next=options;options={};}
+    if(!isCaja(r))return sdk.onSnapshot(r,options,next,error);
+    let closed=false,seq=0,unsubMeta=null,gen=null,lastHash=null;
+    const fail=e=>{if(!closed&&typeof error==='function')error(e);};
+    async function reload(){
+      const token=++seq;
+      try{
+        const s=await transaccionConsistente(db,tx=>current(x=>tx.get(x)));
+        if(closed||token!==seq||s.g!==gen)return;
+        if(lastHash!==s.hash){lastHash=s.hash;next(virtual(r,s.raw));}
+      }catch(e){if(token===seq)fail(e);}
+    }
+    const unsub=sdk.onSnapshot(ref(ACTIVE),{...options,includeMetadataChanges:true},s=>{
+      if(closed||s.metadata?.fromCache||s.metadata?.hasPendingWrites)return;
+      try{
+        const c=confirm(s,ACTIVE);
+        if(c.estado!=='active'||!validGen(c.generacion))throw Error('Puntero V2 inválido');
+        if(c.generacion!==gen){if(unsubMeta)unsubMeta();gen=c.generacion;unsubMeta=sdk.onSnapshot(ref(gen+'__meta'),{...options,includeMetadataChanges:true},s=>{if(!s.metadata?.fromCache&&!s.metadata?.hasPendingWrites)reload();},fail);}
+        reload();
+      }catch(e){fail(e);}
+    },fail);
+    return ()=>{closed=true;++seq;unsub();if(unsubMeta)unsubMeta();};
+  }
+  return {db,doc:sdk.doc,FieldPath:sdk.FieldPath,arrayUnion:sdk.arrayUnion,cajaV2:true,capacidadCaja:()=>capacidad?{...capacidad}:null,diagnosticoRevisionCaja:()=>({reintentos:totalReintentosRevision,maxPorOperacion:MAX_REINTENTOS_REVISION}),
+    getDoc:get,getDocFromServer:get,runTransaction:transaction,onSnapshot,
+    setDoc:(r,data,...args)=>{if(isCaja(r))throw Error('Caja sólo admite transacciones');if(isBackup(r)){if(args.length)throw Error('Backup requiere foto íntegra');return backupSet(r,data);}if(r?.path?.startsWith(TARGET+'/'))throw Error('Escritura directa V2 bloqueada');return sdk.setDoc(r,data,...args);}
+  };
+}
+
+return createCajaAdapter;
+})();
+/* Selector de versión R5. No activa la estructura ni usa el legado como fallback de V2. */
+
+const duenos=new Set(['Vtq9qj0SCLNLDEqOhsp1JKT5TG83','hQRn6PR4ibOnCujRxuxzZl6iIkk1']);
+async function seleccionarCajaSDK(sdk,db,uid,{mode='isolated'}={}){
+  const publico=sdk.doc(db,'cq_caja_publica','tipo_cambio'),privado=sdk.doc(db,'cq_caja_gerencia_v2','control_activo');
+  const confirm=s=>{
+    if(!s||s.metadata?.fromCache||s.metadata?.hasPendingWrites)throw Error('No se pudo confirmar la versión de Caja');
+    return s.exists()?s.data():null;
+  };
+  const p=confirm(await sdk.getDocFromServer(publico));
+  if(p&&(p.schemaVersion!==2||!['preparacion','active'].includes(p.estado)))throw Error('Control de versión no reconocido');
+  if(!duenos.has(uid)){
+    if(p?.estado==='active')throw Error('La Caja V2 es exclusiva de Emilio y Juan');
+    return {sdk:{...sdk,db,cajaV2:false},version:'legacy',publico};
+  }
+  const c=confirm(await sdk.getDocFromServer(privado));
+  if(p?.estado==='active'||c){
+    if(p?.estado!=='active'||!c||c.schemaVersion!==2||c.estado!=='active')throw Error('Activación de Caja inconsistente: no se abre la base anterior');
+    return {sdk:createCajaAdapter(sdk,db,{mode}),version:'v2',publico};
+  }
+  return {sdk:{...sdk,db,cajaV2:false},version:'legacy',publico};
+}
+
+/* CQ — Reconciliación de confirmaciones CC. R5.
+ * No crea, elimina ni modifica contenidos monetarios de movimientos.
+ * La integración persistida y el estado de Caja Chica son las evidencias. */
+const sid=x=>String(x??'');
+const sameAmount=(a,b)=>a!==null&&a!==undefined&&b!==null&&b!==undefined&&Number.isFinite(Number(a))&&Number.isFinite(Number(b))&&Math.abs(Number(a)-Number(b))<0.005;
+const sameTC=(a,b)=>Number.isFinite(Number(a))&&Number.isFinite(Number(b))&&Number(a)>0&&Number(a)===Number(b);
+const belongs=m=>m&&m.cajaChicaIngreso===true&&m.imputacionPendienteGastos===false;
+const expectedId=m=>'caja_gerencia_fondo_'+sid(m.id);
+function exact(m,x,kind){
+  if(!x||!m)return false;
+  const iid=expectedId(m),source=sid(m.id);
+  const correctId=kind==='integration'
+    ?sid(x.integrationId)===iid&&sid(x.sourceMovementId)===source
+    :sid(x.id)===iid&&sid(x.integrationId||x.id)===iid&&sid(x.cajaGerenciaOrigenId)===source;
+  return correctId&&x.type==='ingreso'&&x.currency==='ars'&&
+    sid(x.date)===sid(m.fecha)&&sameAmount(x.amount,m.monto)&&sameTC(x.tc,m.tc)&&
+    sid(x.notes)==='Desde Fondo común $'+(m.desc?' · '+sid(m.desc):'');
+}
+function prepararConfirmacionesCajaChica(raw,items,state,ahora,estadoAusente=false){
+  const arr=raw?.db?.fondoPesosMovs;
+  if(!Array.isArray(arr)||!Array.isArray(items)||!Array.isArray(state?.movements))return [];
+  const deleted=new Set((Array.isArray(state.deletedMovementIds)?state.deletedMovementIds:[]).map(sid));
+  const patches=[];
+  for(const m of arr){
+    if(!belongs(m))continue;
+    const matches=items.filter(x=>x&&(sid(x.integrationId)===expectedId(m)||sid(x.sourceMovementId)===sid(m.id)));
+    const cc=state.movements.filter(x=>x&&(sid(x.id)===expectedId(m)||sid(x.integrationId)===expectedId(m)||sid(x.cajaGerenciaOrigenId)===sid(m.id)));
+    const it=matches.length===1?matches[0]:null;
+    let estado='pendiente',error='No se pudo confirmar el ingreso persistido en Caja Chica.';
+    if(it&&exact(m,it,'integration')){
+      if(it.active===false&&it.deletedFromCajaChica===true){
+        if(!cc.length&&!estadoAusente){estado='error';error='El ingreso fue eliminado desde Caja Chica.';}
+        else error='Baja en Caja Chica pendiente de confirmar.';
+      }else if(it.active===true&&it.deletedFromCajaChica!==true&&!deleted.has(expectedId(m))&&!deleted.has(sid(m.id))){
+        if(cc.length===1&&exact(m,cc[0],'movement')&&!cc[0].ccDeletePending){estado='ok';error='';}
+      }
+    }
+    // También revocar un verde previo si el destino desapareció o dejó de coincidir.
+    if(!estado||(sid(m.cajaChicaSyncEstado)===estado&&sid(m.cajaChicaSyncError)===error))continue;
+    patches.push({id:sid(m.id),changes:{cajaChicaSyncEstado:estado,cajaChicaSyncError:error,cajaChicaSyncAt:ahora}});
+  }
+  return patches;
+}
+// El adaptador de Caja V2 se encarga del control de revisión y de los bloques.
+// Todas las evidencias se leen en la misma transacción nativa; no se acepta
+// el pedido de confirmación del cliente de Caja Chica como evidencia por sí solo.
+function crearReconciliadorCC(f){
+  if(f?.cajaV2!==true)throw Error('Reconciliador solo para Caja V2');
+  const caja=f.doc(f.db,'cq_caja','gastos_compartidos_v1');
+  const cc=f.doc(f.db,'caja_chica_app','main'),int=f.doc(f.db,'caja_chica_integraciones','main');
+  return async function reconciliar(){
+    return f.runTransaction(f.db,async tx=>{
+      const [a,b,c]=await Promise.all([tx.get(caja),tx.get(cc),tx.get(int)]);
+      const server=s=>!!s&&!s.metadata?.fromCache&&!s.metadata?.hasPendingWrites;
+      if(!a.exists()||![a,b,c].every(server))return 0;
+      const raw=a.data(),ahora=new Date().toISOString();
+      const patches=prepararConfirmacionesCajaChica(raw,c.exists()?c.data().items:[],b.exists()?b.data().state:{movements:[]},ahora,!b.exists());
+      if(!patches.length)return 0;
+      const byId=new Map(patches.map(p=>[p.id,p.changes]));
+      const out={...raw,db:{...raw.db,fondoPesosMovs:raw.db.fondoPesosMovs.map(m=>byId.has(sid(m.id))?{...m,...byId.get(sid(m.id))}:m)},revision:Number(raw.revision)+1,updatedAt:ahora};
+      tx.set(caja,out);
+      return patches.length;
+    });
+  };
+}
+
+// Activador candidato. Solo se observa contenido de vínculos de Gerencia;
+// un gasto normal de Caja Chica no dispara una transacción sobre la Caja V2.
+function observarConfirmacionesCC(f,{activo=()=>true,error=console.warn,demora=400}={}){
+  const reconciliar=crearReconciliadorCC(f);
+  let cerrado=false,ocupado=false,pendiente=false,timer=null;
+  const sig={};
+  const firma=x=>JSON.stringify(x);
+  const relevant=x=>x&&(sid(x.integrationId||x.id).startsWith('caja_gerencia_fondo_')||sid(x.cajaGerenciaOrigenId)!=='');
+  const fields=x=>[sid(x.id),sid(x.integrationId||x.id),sid(x.sourceMovementId||x.cajaGerenciaOrigenId),x.active,x.deletedFromCajaChica,x.ccDeletePending,x.type,x.currency,x.date,x.amount,x.tc,x.notes];
+  const programar=()=>{
+    if(cerrado||!activo())return;
+    pendiente=true;
+    if(ocupado||timer!==null)return;
+    timer=setTimeout(async()=>{
+      timer=null;if(cerrado||!activo()||!pendiente)return;
+      pendiente=false;ocupado=true;
+      try{await reconciliar();}catch(e){if(!cerrado)error(e);}
+      finally{ocupado=false;if(pendiente)programar();}
+    },demora);
+  };
+  const event=(kind,s)=>{
+    if(cerrado||!activo()||s.metadata?.fromCache||s.metadata?.hasPendingWrites)return;
+    const d=s.exists()?s.data()||{}:{},state=d.state||{};
+    const data=kind==='int'?(Array.isArray(d.items)?d.items:[]):(Array.isArray(state.movements)?state.movements:[]);
+    const links=data.filter(relevant).map(fields).map(firma).sort();
+    const bajas=kind==='state'?(Array.isArray(state.deletedMovementIds)?state.deletedMovementIds:[]).map(sid).filter(id=>id.startsWith('caja_gerencia_fondo_')).sort():[];
+    const next=firma([links,bajas]);
+    if(sig[kind]===next)return;sig[kind]=next;programar();
+  };
+  const unsub1=f.onSnapshot(f.doc(f.db,'caja_chica_integraciones','main'),s=>event('int',s),error);
+  const unsub2=f.onSnapshot(f.doc(f.db,'caja_chica_app','main'),s=>event('state',s),error);
+  return {revisar:programar,cerrar:()=>{cerrado=true;pendiente=false;if(timer!==null)clearTimeout(timer);unsub1();unsub2();}};
+}
+
+return {seleccionarCajaSDK,observarConfirmacionesCC};
+})();
+
 
 const app=getApps().length?getApp():initializeApp(cfg);
 // Gerencia usa exclusivamente usuario/contraseña: no inicializar el iframe
@@ -244,6 +722,13 @@ const auth=initializeAuth(app,{
   persistence:[browserLocalPersistence,indexedDBLocalPersistence,browserSessionPersistence]
 });
 const db=getFirestore(app);
+const cqSDKProd={__cqProduction:true,db,doc,setDoc,getDoc,getDocFromServer,onSnapshot,runTransaction,FieldPath,arrayUnion};
+let cqCorteUnsub=null,cqCCObserver=null;
+document.addEventListener('cq-caja-remote-ready',()=>{
+  const f=window._cqFirebase;
+  if(!f?.cajaV2||cqCCObserver)return;
+  cqCCObserver=cqMotorV2.observarConfirmacionesCC(f,{activo:()=>window._cqFirebase===f&&window._cqFirebaseReady&&cqCajaRemoteLoaded,error:e=>console.warn('Confirmación Caja Chica V2',e)});
+});
 
 const CACHE_KEY="cq_auth_profile_1h_caja_gerencia";
 const TTL=60*60*1000;
@@ -269,6 +754,8 @@ const changeUser=document.getElementById("cqAuthChangeUser");
 let verifySeq=0;
 
 function stopAccess(){
+  if(cqCorteUnsub){try{cqCorteUnsub()}catch(e){}cqCorteUnsub=null;}
+  if(cqCCObserver){try{cqCCObserver.cerrar()}catch(e){}cqCCObserver=null;}
   if(typeof cqDashboardDetenerInventario==='function')cqDashboardDetenerInventario();
   guard.classList.remove("cq-ok");
   window._cqAuthProfile=null;
@@ -309,7 +796,9 @@ function saveCache(profile,email){
 function clearCache(){
   try{localStorage.removeItem(CACHE_KEY)}catch(e){}
 }
-function expose(profile){
+async function expose(profile,user,seq){
+  const seleccion=await cqMotorV2.seleccionarCajaSDK(cqSDKProd,db,user.uid,{mode:'production'});
+  if(!isCurrent(user,seq))return;
   window._cqAuthProfile=profile;
   window._cqUsuarioActual=profile.nombre||profile.id||"Gerencia";
   var nombre=String(window._cqUsuarioActual||"").trim();
@@ -325,8 +814,18 @@ function expose(profile){
   guard.classList.add("cq-ok");
   // La descarga de Caja empieza DESPUÉS de validar Auth y el permiso Gerencia.
   // La referencia se crea una vez por acceso para descartar respuestas de sesiones anteriores.
-  window._cqFirebase={db,doc,setDoc,getDoc,getDocFromServer,onSnapshot,runTransaction,FieldPath,arrayUnion};
+  window._cqFirebase=seleccion.sdk;
   window._cqFirebaseReady=true;
+  if(seleccion.version==='legacy'){
+    cqCorteUnsub=onSnapshot(seleccion.publico,{includeMetadataChanges:true},s=>{
+      if(!isCurrent(user,seq)||window._cqFirebase!==seleccion.sdk||s.metadata.fromCache||s.metadata.hasPendingWrites||!s.exists()||s.data()?.estado!=='active')return;
+      window._cqFirebaseReady=false;cqCajaRemoteLoaded=false;cqCajaRemoteLoadError=true;
+      clearTimeout(saveTimer);
+      if(firebaseUnsub){try{firebaseUnsub()}catch(e){}firebaseUnsub=null;}
+      setSyncStatus('Sync: nueva Caja activa · recargá',true);
+      alert('La nueva Caja está activa. Recargá la página. No descartes movimientos pendientes.');
+    },e=>console.warn('Control de activación',e));
+  }
   setSyncStatus('Sync: cargando...');
   try{showTab(currentTab)}catch(e){console.warn("Caja: primera vista",e);}
   document.dispatchEvent(new Event("cq-firebase-ready"));
@@ -360,7 +859,11 @@ async function verifyUser(user){
   const cached=readCache();
   if(cached && String(cached.email||"").toLowerCase()===email &&
       Array.isArray(cached.modulos) && cached.modulos.includes("gerencia")){
-    expose(cached);
+    try{await expose(cached,user,seq);}catch(e){
+      if(!isCurrent(user,seq))return;
+      console.warn('Caja: no se pudo verificar la versión',e);stopAccess();show('checking');window.cqAuthSlow('No se pudo confirmar la versión de Caja. Revisá la conexión y reintentá.');return;
+    }
+    if(!isCurrent(user,seq))return;
     // Sólo una respuesta real del servidor puede renovar la vigencia del permiso.
     // La revalidación no bloquea la apertura ni se aplica a otra sesión.
     getDocFromServer(doc(db,"cq_operaciones_usuarios",key)).then(snap=>{
@@ -394,7 +897,7 @@ async function verifyUser(user){
       return;
     }
     saveCache(d,email);
-    expose(d);
+    await expose(d,user,seq);
   }catch(e){
     if(!isCurrent(user,seq))return;
     console.warn("Caja Gerencia auth:",e);
@@ -3572,6 +4075,7 @@ function cqPlanCampo(plan,path,valor,antes,incremental){
   else plan.push({path:path,valor:valor,alta:false});
 }
 function cqPlanCajaIncremental(f,remote,payload,limpiezas){
+  if(f.cajaV2)return null; // la pasarela escribe sólo los bloques modificados
   if(!f.FieldPath||!f.arrayUnion||!cqMapaPlano(remote.db)||!cqMapaPlano(payload.db)||limpiezas.length)return null;
   // Si hay cambios de bajas o campos de una versión desconocida, mantener el
   // mecanismo íntegro original; no inferir una eliminación mediante un parche.
@@ -5385,7 +5889,13 @@ async function cqRenderBackups(){
   var cap=document.getElementById('cq-capacidad-caja');
   if(cap){
     var confirmado=cqCajaLastRemoteDB;
-    if(confirmado&&cqCajaRemoteLoaded){
+    if(window._cqFirebase?.cajaV2){
+      var capacidad=window._cqFirebase.capacidadCaja?.();
+      if(capacidad&&cqCajaRemoteLoaded){
+        var r=capacidad.max/1048576*100;
+        cap.innerHTML='<b>Capacidad de Caja V2 · mayor documento</b><div style="margin-top:5px">'+fmtN(capacidad.max/1024,1)+' KB · '+fmtN(r,2)+'% de 1 MiB</div><div style="height:7px;background:#E5EBE7;border-radius:10px;overflow:hidden;margin:6px 0"><div style="height:100%;width:'+Math.min(100,r)+'%;background:'+(r>=85?'#B94A39':r>=65?'#C99539':'#34836B')+'"></div></div><small>'+capacidad.bloques+' bloques · '+fmtN(capacidad.total/1024,0)+' KB en total (estimación). El límite de 1 MiB se aplica a cada documento.</small>';
+      }else cap.textContent='Capacidad V2: pendiente de confirmar con Firebase.';
+    }else if(confirmado&&cqCajaRemoteLoaded){
       var bytes=new TextEncoder().encode(JSON.stringify(confirmado)).length,ratio=bytes/1048576*100;
       cap.innerHTML='<b>Capacidad de Caja · estimación JSON</b><div style="margin-top:5px">'+fmtN(bytes/1024,0)+' KB · '+fmtN(ratio,1)+'% de 1 MiB</div><div style="height:7px;background:#E5EBE7;border-radius:10px;overflow:hidden;margin:6px 0"><div style="height:100%;width:'+Math.min(100,ratio)+'%;background:'+(ratio>=85?'#B94A39':ratio>=65?'#C99539':'#34836B')+'"></div></div><small>'+(ratio>=65?'Conviene revisar la capacidad y planificar una migración. ':'')+'Estimación orientativa del contenido confirmado; el tamaño real en Firestore puede diferir.</small>';
     }else cap.textContent='Capacidad: pendiente de confirmar con Firebase.';
@@ -7633,7 +8143,7 @@ function cqDualSyncHTML(mov,origen){
     var ccSt=mov.cajaChicaSyncEstado||'pendiente';
     var ccCls=ccSt==='ok'?'ok':(ccSt==='pendiente'?'wait':'');
     var ccTitle=ccSt==='ok'
-      ?'Ingreso enviado y vinculado con Caja Chica'
+      ?'Ingreso confirmado en Caja Chica (ID e importe verificados)'
       :(ccSt==='pendiente'
         ?'Envío a Caja Chica pendiente de verificar'
         :(mov.cajaChicaSyncError||'No se pudo verificar el ingreso en Caja Chica'));
@@ -8195,7 +8705,7 @@ function cqCajaChicaIntegrationPayload(mov,activo){
     updatedBy:String(CURRENT_USER||window._cqUsuarioActual||'Caja Gerencia')
   };
 }
-async function cqUpsertCajaChicaIntegration(payload){
+async function cqUpsertCajaChicaIntegration(payload,soloAusente=false){
   var f=window._cqFirebase;
   if(!f||!f.runTransaction||!f.doc)throw new Error('Firebase no disponible');
   var ref=f.doc(f.db,'caja_chica_integraciones','main');
@@ -8203,6 +8713,7 @@ async function cqUpsertCajaChicaIntegration(payload){
     var snap=await tx.get(ref);
     var data=snap.exists()?(snap.data()||{}):{};
     var items=Array.isArray(data.items)?data.items.slice():[];
+    if(soloAusente&&items.some(function(x){return cqCCTargetIdentity(x,payload);}))return;
     items=items.filter(function(x){return String(x.integrationId)!==String(payload.integrationId);});
     items.push(payload);
     tx.set(ref,{
@@ -8219,7 +8730,13 @@ async function cqBestEffortCajaChicaState(payload){
   if(!f||!f.runTransaction||!f.doc)return false;
   var ref=f.doc(f.db,'caja_chica_app','main');
   await f.runTransaction(f.db,async function(tx){
-    var snap=await tx.get(ref);
+    var snaps=await Promise.all([tx.get(ref),tx.get(f.doc(f.db,'caja_chica_integraciones','main'))]);
+    var snap=snaps[0],links=snaps[1].data()?.items;
+    if(!Array.isArray(links))throw Error('Vínculo no confirmado en Firebase');
+    var matching=links.filter(function(x){return cqCCTargetIdentity(x,payload);});
+    var link=matching.length===1?matching[0]:null;
+    if(!link||!cqCCExactPayload(link,payload,'link')||link.active!==payload.active||(payload.active&&link.deletedFromCajaChica===true))
+      throw Error('Otra sesión modificó el vínculo de Caja Chica.');
     var data=snap.exists()?(snap.data()||{}):{};
     var state=(data.state&&typeof data.state==='object')?JSON.parse(JSON.stringify(data.state)):{};
     state.movements=Array.isArray(state.movements)?state.movements:[];
@@ -8234,10 +8751,10 @@ async function cqBestEffortCajaChicaState(payload){
       });
     }
     state.exchangeRate=Number(state.exchangeRate)||Number(payload.tc)||1200;
-    state.movements=state.movements.filter(function(x){
-      return String(x.id)!==String(payload.integrationId)
-        && String(x.cajaGerenciaOrigenId||'')!==String(payload.sourceMovementId);
-    });
+    if(payload.active&&state.movements.some(function(x){return cqCCTargetIdentity(x,payload)&&x.ccDeletePending;}))throw Error('El usuario está eliminando este ingreso desde Caja Chica.');
+    if(payload.active&&state.movements.some(function(x){return !cqCCTargetIdentity(x,payload)&&cqCajaChicaMovimientoCoincide(x,payload);}))
+      throw Error('Existe un ingreso histórico compatible sin el mismo ID. Revisar sin duplicarlo.');
+    state.movements=state.movements.filter(function(x){return !cqCCTargetIdentity(x,payload);});
     if(payload.active){
       state.movements.push({
         id:payload.integrationId,
@@ -8297,15 +8814,51 @@ function cqCajaChicaMovimientoCoincide(x,payload){
   var mismasNotas=!payload.notes || String(x.notes||'').trim()===String(payload.notes||'').trim();
   return mismaFecha&&mismoMonto&&mismasNotas;
 }
-async function cqVerifyCajaChicaIntegration(payload){
+function cqCCTargetIdentity(x,p){
+  return !!x && !!p && (String(x.id||'')===String(p.integrationId) ||
+    String(x.integrationId||'')===String(p.integrationId) ||
+    String(x.cajaGerenciaOrigenId||'')===String(p.sourceMovementId) ||
+    String(x.sourceMovementId||'')===String(p.sourceMovementId));
+}
+function cqCCExactPayload(x,p,kind){
+  if(!x||!p)return false;
+  var id=kind==='link'?String(x.integrationId||'')===String(p.integrationId)&&String(x.sourceMovementId||'')===String(p.sourceMovementId)
+    :String(x.id||'')===String(p.integrationId)&&String(x.integrationId||x.id||'')===String(p.integrationId)&&String(x.cajaGerenciaOrigenId||'')===String(p.sourceMovementId);
+  return id&&x.type==='ingreso'&&x.currency==='ars'&&String(x.date||'')===String(p.date||'')
+    &&x.amount!=null&&p.amount!=null&&Number.isFinite(Number(x.amount))&&Number.isFinite(Number(p.amount))
+    &&Math.abs(Number(x.amount)-Number(p.amount))<0.005
+    &&Number.isFinite(Number(x.tc))&&Number(x.tc)>0&&Number(x.tc)===Number(p.tc)&&String(x.notes||'')===String(p.notes||'');
+}
+function cqCCStatusFromEvidence(payload,items,state){
+  if(!Array.isArray(items)||!state||!Array.isArray(state.movements))return {estado:'pendiente',error:'No se pudo confirmar el ingreso persistido en Caja Chica.'};
+  var links=items.filter(function(x){return cqCCTargetIdentity(x,payload);});
+  var dest=state.movements.filter(function(x){return cqCCTargetIdentity(x,payload);});
+  var deleted=Array.isArray(state.deletedMovementIds)?state.deletedMovementIds.map(String):[];
+  var it=links.length===1?links[0]:null;
+  var pending={estado:'pendiente',error:'No se pudo confirmar el ingreso persistido en Caja Chica.'};
+  if(!it||!cqCCExactPayload(it,payload,'link'))return pending;
+  if(it.active===false&&it.deletedFromCajaChica===true){
+    if(dest.length)return {estado:'pendiente',error:'Baja en Caja Chica pendiente de confirmar.'};
+    return payload.active?{estado:'error',error:'El ingreso fue eliminado desde Caja Chica.'}:{estado:'no',error:''};
+  }
+  if(!payload.active)return it.active===false&&!dest.length?{estado:'no',error:''}:pending;
+  if(it.active!==true||it.deletedFromCajaChica===true||deleted.includes(String(payload.integrationId))||deleted.includes(String(payload.sourceMovementId)))return pending;
+  return dest.length===1&&cqCCExactPayload(dest[0],payload,'movement')&&!dest[0].ccDeletePending?{estado:'ok',error:''}:pending;
+}
+async function cqReadCajaChicaEvidence(){
   var f=window._cqFirebase;
-  if(!f||!f.getDoc||!f.doc)return false;
-  try{
-    var snap=await f.getDoc(f.doc(f.db,'caja_chica_app','main'));
-    var state=snap.exists()&&snap.data()?snap.data().state:null;
-    var movs=state&&Array.isArray(state.movements)?state.movements:[];
-    var found=movs.some(function(x){return cqCajaChicaMovimientoCoincide(x,payload);});
-    return payload.active?found:!found;
+  if(!f||!f.runTransaction||!f.doc)throw Error('Firebase no disponible');
+  return f.runTransaction(f.db,async function(tx){
+    var ss=await Promise.all([tx.get(f.doc(f.db,'caja_chica_integraciones','main')),tx.get(f.doc(f.db,'caja_chica_app','main'))]);
+    if(ss.some(function(x){return x.metadata?.fromCache||x.metadata?.hasPendingWrites;}))return null;
+    var items=ss[0].exists()?ss[0].data()?.items:[],state=ss[1].exists()?ss[1].data()?.state:{movements:[]};
+    return Array.isArray(items)&&Array.isArray(state?.movements)?{items:items,state:state,ausente:ss.some(function(x){return !x.exists();})}:null;
+  });
+}
+async function cqVerifyCajaChicaIntegration(payload){
+  try{var e=await cqReadCajaChicaEvidence();if(!e||e.ausente)return false;
+    var v=cqCCStatusFromEvidence(payload,e.items,e.state);
+    return payload.active?v.estado==='ok':v.estado==='no';
   }catch(e){return false;}
 }
 function cqCajaChicaDebeSincronizar(activo,anterior){
@@ -8327,25 +8880,16 @@ async function cqSyncIngresoCajaChicaDesdeFondo(mov,activo){
   if(cambioCC){persist();try{renderFondo('fondo-pesos');}catch(_e){}}
   try{
     await cqUpsertCajaChicaIntegration(payload);
-    var escritoEnCajaChica=false;
-    try{
-      escritoEnCajaChica=await cqBestEffortCajaChicaState(payload);
-    }catch(e){
-      console.warn('Reflejo inmediato Caja Chica',e);
-    }
-
-    // El documento de integración ya quedó confirmado en Firebase. Para el indicador
-    // de Caja Gerencia eso alcanza como sincronización correcta: Caja Chica escucha
-    // esta integración y además intentamos reflejarla inmediatamente en su estado.
-    // No dejamos el punto titilando si el estado de Caja Chica tarda en persistir.
-    var verificadoEnEstado=escritoEnCajaChica || await cqVerifyCajaChicaIntegration(payload);
-    var ok=payload.active!==false ? true : verificadoEnEstado;
+    try{await cqBestEffortCajaChicaState(payload);}
+    catch(e){console.warn('Reflejo inmediato Caja Chica',e);}
+    var ok=await cqVerifyCajaChicaIntegration(payload);
     var ccEstado=ok?(activo?'ok':'no'):'pendiente';
     var ccError=ok?'':'Integración enviada; Caja Chica la confirmará al sincronizar.';
     mov.cajaChicaSyncEstado=ccEstado;mov.cajaChicaSyncError=ccError;
     var ccActual=cqCajaPatchMovimientoActual(mov.id,{cajaChicaIngreso:!!activo,cajaChicaSyncEstado:ccEstado,cajaChicaSyncError:ccError},mov);
     if(ccActual)persist();
     try{renderFondo('fondo-pesos');}catch(_e){}
+    return ok;
   }catch(e){
     console.warn('Caja Gerencia ↔ Caja Chica',e);
     var ccErr=String(e&&e.message||e);
@@ -8353,10 +8897,15 @@ async function cqSyncIngresoCajaChicaDesdeFondo(mov,activo){
     var ccActualErr=cqCajaPatchMovimientoActual(mov.id,{cajaChicaIngreso:!!activo,cajaChicaSyncEstado:'error',cajaChicaSyncError:ccErr},mov);
     if(ccActualErr)persist();
     try{renderFondo('fondo-pesos');}catch(_e){}
+    return false;
   }
 }
-function cqEliminarIngresoCajaChicaDesdeFondo(mov){
-  return cqSyncIngresoCajaChicaDesdeFondo(mov,false);
+async function cqEliminarIngresoCajaChicaDesdeFondo(mov){
+  if(await cqSyncIngresoCajaChicaDesdeFondo(mov,false))return true;
+  // La eliminación de origen sólo se permite cuando destino y vínculo quedaron de baja.
+  var actual=cqCajaMovimientoActualPorId(mov.id);
+  if(actual){actual.cajaChicaIngreso=true;actual.cajaChicaSyncEstado='pendiente';actual.cajaChicaSyncError='Baja en Caja Chica pendiente de confirmar.';persist();}
+  throw Error('Baja en Caja Chica pendiente de confirmar.');
 }
 
 // Verificación continua Caja Gerencia ↔ Caja Chica.
@@ -8370,69 +8919,30 @@ async function cqVerificarIngresosCajaChica(){
     var movs=(DB.fondoPesosMovs||[]).filter(cqCajaChicaVinculoCorresponde);
     if(!movs.length)return;
 
-    var f=window._cqFirebase;
-    var snapState=await f.getDoc(f.doc(f.db,'caja_chica_app','main'));
-    var state=snapState.exists()&&snapState.data()?snapState.data().state:null;
-    var ccMovs=state&&Array.isArray(state.movements)?state.movements:[];
-    var deleted=state&&Array.isArray(state.deletedMovementIds)?state.deletedMovementIds.map(String):[];
-
-    var snapInt=await f.getDoc(f.doc(f.db,'caja_chica_integraciones','main'));
-    var ints=snapInt.exists()&&Array.isArray((snapInt.data()||{}).items)?snapInt.data().items:[];
-
+    var evidence=await cqReadCajaChicaEvidence();
+    if(!evidence)return;
     var cambio=false;
     for(var i=0;i<movs.length;i++){
-      var m=movs[i];
-      var iid=cqCajaChicaLinkIdCajaGerencia(m.id);
-      var intg=ints.find(function(x){
-        return x&&(String(x.integrationId||'')===iid || String(x.sourceMovementId||'')===String(m.id));
-      });
-      var payloadCheck=cqCajaChicaIntegrationPayload(m,true);
-      var existe=ccMovs.some(function(x){return cqCajaChicaMovimientoCoincide(x,payloadCheck);});
-      var fueBorrado=deleted.indexOf(iid)>=0 || deleted.indexOf(String(m.id))>=0;
-      var eliminadaExplicita=!!(intg&&(intg.active===false||intg.deletedFromCajaChica===true));
-      var activa=!!(intg&&!eliminadaExplicita);
-
-      // Reparar también movimientos históricos que en Caja Gerencia quedaron
-      // marcados como enviados a Caja Chica pero no conservan el documento de
-      // integración. Caja Gerencia es la fuente del vínculo, salvo que Caja Chica
-      // haya registrado una eliminación explícita.
-      if(!eliminadaExplicita&&!intg){
+      var m=movs[i],expected=JSON.parse(JSON.stringify(m));
+      var payloadCheck=cqCajaChicaIntegrationPayload(expected,true);
+      var matches=evidence.items.filter(function(x){return cqCCTargetIdentity(x,payloadCheck);});
+      var intg=matches.length===1?matches[0]:null;
+      var actual=cqCajaMovimientoActualPorId(m.id);
+      if(!actual||cqCajaHuellaDatos(actual)!==cqCajaHuellaDatos(expected))continue;
+      var checked=evidence.ausente?{estado:'pendiente',error:'No se pudo confirmar el ingreso persistido en Caja Chica.'}:cqCCStatusFromEvidence(payloadCheck,evidence.items,evidence.state);
+      if(checked.estado==='pendiente'&&!evidence.ausente&&(!matches.length||(intg&&intg.active===true&&!intg.deletedFromCajaChica&&cqCCExactPayload(intg,payloadCheck,'link')))){
         try{
-          await cqUpsertCajaChicaIntegration(payloadCheck);
-          intg=payloadCheck;
-          activa=true;
-        }catch(eInt){
-          console.warn('Recrear integración Caja Chica',eInt);
-        }
+          if(!matches.length)await cqUpsertCajaChicaIntegration(payloadCheck,true);
+          await cqBestEffortCajaChicaState(payloadCheck);
+        }catch(eRepair){console.warn('Autorreparación Caja Chica',eRepair);}
+        var nueva=await cqReadCajaChicaEvidence();
+        if(nueva&&!nueva.ausente)checked=cqCCStatusFromEvidence(payloadCheck,nueva.items,nueva.state);
       }
-
-      // Si el movimiento no está en el estado remoto (o quedó una baja antigua),
-      // volver a escribirlo. Si ya existe como ingreso histórico compatible,
-      // NO lo duplicamos: sólo se recrea arriba el documento de integración.
-      if(!eliminadaExplicita&&(!existe||fueBorrado)){
-        try{
-          var reparado=await cqBestEffortCajaChicaState(payloadCheck);
-          if(reparado){
-            existe=true;
-            fueBorrado=false;
-            activa=true;
-          }
-        }catch(eRepair){
-          console.warn('Autorreparación Caja Chica',eRepair);
-        }
-      }
-
-      // El indicador de Caja Gerencia representa el estado del VÍNCULO.
-      // Si la integración está activa (o el movimiento ya existe en Caja Chica),
-      // se considera sincronizado. Sólo queda rojo ante una eliminación explícita
-      // desde Caja Chica o si ni siquiera pudo reconstruirse la integración.
-      var ok=!eliminadaExplicita && (!!existe || !!activa);
-      var next=ok?'ok':(eliminadaExplicita?'error':'pendiente');
-      var err=ok?'':(eliminadaExplicita?'El ingreso fue eliminado desde Caja Chica.':'No se pudo confirmar el vínculo con Caja Chica');
-      if(m.cajaChicaSyncEstado!==next || String(m.cajaChicaSyncError||'')!==err){
-        m.cajaChicaSyncEstado=next;
-        m.cajaChicaSyncError=err;
-        cambio=true;
+      var vigente=cqCajaMovimientoActualPorId(m.id);
+      if(!vigente||cqCajaHuellaDatos(vigente)!==cqCajaHuellaDatos(expected))continue;
+      if(vigente.cajaChicaSyncEstado!==checked.estado||String(vigente.cajaChicaSyncError||'')!==checked.error){
+        var patch=cqCajaPatchMovimientoActual(m.id,{cajaChicaSyncEstado:checked.estado,cajaChicaSyncError:checked.error},expected);
+        if(patch)cambio=true;
       }
     }
     if(cambio){persist();try{renderFondo('fondo-pesos');}catch(_e){}}
@@ -11672,5 +12182,6 @@ function cqReporteEditar(boton){
 @media(max-width:599px){.cq-archivo-lista-cg{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:5px}.cq-archivo-toggle-cg{min-height:30px;padding:6px 7px;font-size:10px}}
 
 </style>
+
 </body>
 </html>
