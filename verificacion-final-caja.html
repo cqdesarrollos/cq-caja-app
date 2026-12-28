@@ -1,0 +1,292 @@
+<!doctype html><html lang="es-AR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>CQ · Verificación final de Caja Gerencia</title>
+<style>
+:root{color-scheme:light;--ink:#193b34;--muted:#627970;--green:#285d52;--border:#d9e3dc;--bg:#f4f4f0}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:#193c34;color:white;padding:18px 20px;font-weight:750}
+main{max-width:700px;margin:auto;padding:20px 15px 32px}h1{font-size:25px;line-height:1.2;margin:6px 0 10px}h2{font-size:17px;margin:0 0 8px}
+section{background:#fff;border:1px solid var(--border);border-radius:14px;padding:16px;margin:14px 0}
+p{margin:8px 0;overflow-wrap:anywhere}.muted{font-size:13px;color:var(--muted)}.tag{display:inline-block;padding:5px 11px;border-radius:20px;background:#e5f0e9;color:var(--green);font-size:12px;font-weight:700}
+label{display:block;font-size:13px;font-weight:650;margin-top:12px}input{width:100%;padding:12px;border:1px solid #ccd8d1;border-radius:9px;font:inherit;color:var(--ink);margin-top:6px}
+button{width:100%;margin-top:12px;border:1px solid var(--green);border-radius:10px;padding:12px;background:var(--green);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+button.secondary{background:#eef5f1;color:var(--green)}button:disabled{background:#e5e9e6;color:#84928a;border-color:#d8e0db;cursor:default}.ok,.bad,.warn{padding:11px;border-radius:9px}.ok{background:#e0f2e8;color:#205d47}.bad{background:#fbe9e7;color:#a63e36}.warn{background:#fff0d6;color:#795017}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.stat{border:1px solid var(--border);border-radius:10px;padding:11px}.stat small{display:block;color:var(--muted);font-size:12px}.stat strong{font-size:21px;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 4px;border-bottom:1px solid #e4e9e5}td:last-child,th:last-child{text-align:right}code{font-size:12px;overflow-wrap:anywhere}pre{font:12px/1.45 system-ui;white-space:pre-wrap;overflow-wrap:anywhere} [hidden]{display:none!important}
+</style></head><body>
+<header>CQ Desarrollos · Gerencia</header>
+<main>
+<span class="tag">Solo lectura · Sin activación</span>
+<h1>Verificación final de Caja Gerencia</h1>
+<p class="muted">Comprueba la Caja original, el respaldo y la copia V2. No guarda, restaura ni elimina datos.</p>
+<section><h2>Comprobar datos</h2><p id="session" role="status">Validando sesión…</p>
+<label for="generation">Identificador de la copia V2</label><input id="generation" autocomplete="off" spellcheck="false" value="prep_1798413120181_d3ecb5e4e1e149d48cc23fa359156bca">
+<button id="read" disabled>Verificar Caja y copia V2</button><p id="progress" role="status" aria-live="polite"></p></section>
+<section id="result" hidden><h2>Resultado de la comparación</h2><p id="verdict"></p>
+<div class="stats"><div class="stat"><small>Revisión actual</small><strong id="rev">—</strong></div><div class="stat"><small>Movimientos</small><strong id="count">—</strong></div><div class="stat"><small>Bloques verificados</small><strong id="blocks">—</strong></div><div class="stat"><small>V2 activa</small><strong id="active">—</strong></div></div>
+<p id="backupMatch"></p><p id="stageMatch"></p>
+<table><thead><tr><th>Cuenta</th><th>Movimientos</th></tr></thead><tbody id="accounts"></tbody></table>
+<details><summary>Huellas y detalles de comprobación</summary><pre id="report"></pre></details>
+<button id="download" disabled>Descargar JSON íntegro</button>
+<button id="copy" class="secondary" disabled>Copiar informe</button>
+<p class="muted">El JSON contiene datos financieros privados. Guardalo en un lugar seguro. El informe incluye huellas y conteos, no movimientos individuales.</p>
+<p id="action" role="status" aria-live="polite"></p></section>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { initializeAuth, onAuthStateChanged, browserLocalPersistence, indexedDBLocalPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getFirestore, doc, getDocFromServer } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+const cfg={
+  apiKey:"AIzaSyAf7vM8Og4jSe7QGHQUK-afvuXka9MCKU8",
+  authDomain:"cq-mano-de-obra.firebaseapp.com",
+  projectId:"cq-mano-de-obra",
+  storageBucket:"cq-mano-de-obra.firebasestorage.app",
+  messagingSenderId:"502127540211",
+  appId:"1:502127540211:web:8daefc75bdaafad412c486"
+};
+const app=initializeApp(cfg);
+const auth=initializeAuth(app,{persistence:[browserLocalPersistence,indexedDBLocalPersistence,browserSessionPersistence]});
+const db=getFirestore(app);
+const identities={"Vtq9qj0SCLNLDEqOhsp1JKT5TG83":{email:"emilio@cqgerencia.com",key:"emilio",name:"Emilio"},"hQRn6PR4ibOnCujRxuxzZl6iIkk1":{email:"juan@cqgerencia.com",key:"juan",name:"Juan"}};
+/* CQ Caja Gerencia V2: motor de bloques, sin Firebase ni escrituras.
+   Etapa de pruebas locales. No publicar ni conectar aún a la Caja activa. */
+const SOURCE=["cq_caja","gastos_compartidos_v1"], TARGET="cq_caja_gerencia_v2", LIMIT=1048576, BLOCK_LIMIT=240*1024;
+const KEYS=["deudaPesos","deudaUsd","fondoPesosMovs","fondoUsdMovs","santanderMovs","santanderUsdMovs"];
+const enc=new TextEncoder();
+function stringSize(v){return enc.encode(v).length+1;}
+function docNameSize(path){return 16+path.split("/").reduce((s,k)=>s+stringSize(k),0);}
+function isMap(v){return !!v&&typeof v==="object"&&(Object.getPrototypeOf(v)===Object.prototype||Object.getPrototypeOf(v)===null);}
+function size(v){
+  if(v===null||typeof v==="boolean")return 1;
+  if(typeof v==="number")return 8;
+  if(typeof v==="string")return stringSize(v);
+  if(Array.isArray(v))return v.reduce((sum,x)=>sum+size(x),0);
+  if(isMap(v))return 32+Object.entries(v).reduce((sum,[k,x])=>sum+stringSize(k)+size(x),0);
+  throw new Error("Tipo de dato especial no compatible con esta etapa. No se copiará nada.");
+}
+function docSize(path,v){return docNameSize(path)+size(v);}
+function canonical(v){
+  if(v===null||typeof v==="boolean"||typeof v==="string")return JSON.stringify(v);
+  if(typeof v==="number"){
+    if(!Number.isFinite(v)||Object.is(v,-0)||Number.isInteger(v)&&!Number.isSafeInteger(v))throw new Error("Número no representable sin pérdida; operación detenida.");
+    return JSON.stringify(v);
+  }
+  if(Array.isArray(v))return "["+v.map(canonical).join(",")+"]";
+  if(isMap(v))return "{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canonical(v[k])).join(",")+"}";
+  throw new Error("Tipo de dato especial no compatible con esta etapa.");
+}
+async function digest(text){
+  const bytes=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(text)));
+  return Array.from(bytes,n=>n.toString(16).padStart(2,"0")).join("");
+}
+function assertSource(raw){
+  if(!isMap(raw)||!isMap(raw.db)||!KEYS.every(k=>Array.isArray(raw.db[k])))throw new Error("Documento de Caja Gerencia incompleto o inesperado.");
+  canonical(raw);
+  const ids=new Set();
+  for(const k of KEYS)for(const m of raw.db[k]){
+    if(!isMap(m)||m.id===null||m.id===undefined||String(m.id)==="")throw new Error("Movimiento sin ID. No se copiará nada.");
+    const id=String(m.id);
+    if(ids.has(id))throw new Error("ID repetido en Caja. No se copiará nada.");
+    ids.add(id);
+    if(typeof m.fecha!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(m.fecha)||!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/.test(m.fecha))throw new Error("Fecha de movimiento no válida. No se copiará nada.");
+  }
+  return ids.size;
+}
+function partition(raw,generation){
+  const count=assertSource(raw);
+  const header=Object.fromEntries(Object.entries(raw).filter(([k])=>k!=="db"));
+  const dbMeta=Object.fromEntries(Object.entries(raw.db).filter(([k])=>!KEYS.includes(k)));
+  const buckets=new Map();
+  for(const account of KEYS)for(let index=0;index<raw.db[account].length;index++){
+    const mov=raw.db[account][index], month=mov.fecha.slice(0,7), key=account+"|"+month;
+    if(!buckets.has(key))buckets.set(key,{account,month,rows:[]});
+    buckets.get(key).rows.push({index,mov});
+  }
+  const blocks=[];
+  for(const {account,month,rows} of buckets.values()){
+    let ordinal=0,block=null,blockId="",used=0;
+    const next=()=>{
+      ordinal++;blockId=generation+"__"+account+"__"+month+"__"+String(ordinal).padStart(3,"0");
+      block={schemaVersion:2,estado:"staging",generacion:generation,cuenta:account,periodo:month,fragmento:ordinal,posiciones:[],movimientos:[]};
+      used=docSize(TARGET+"/"+blockId,block);
+    };
+    const finish=()=>{if(block&&block.movimientos.length)blocks.push({id:blockId,data:block});};
+    next();
+    for(const row of rows){
+      // Un array ocupa la suma de sus elementos. La posición es un entero
+      // Firestore de 8 bytes y cada movimiento aporta su tamaño calculado.
+      const delta=8+size(row.mov);
+      if(used+delta>BLOCK_LIMIT){
+        if(!block.movimientos.length)throw new Error("Un movimiento supera el tamaño de seguridad del bloque.");
+        finish();next();
+        if(used+delta>BLOCK_LIMIT)throw new Error("Un movimiento supera el tamaño de seguridad del bloque.");
+      }
+      block.posiciones.push(row.index);block.movimientos.push(row.mov);used+=delta;
+    }
+    finish();
+  }
+  return {count,header,dbMeta,blocks};
+}
+function assemble(meta,blocks){
+  if(!isMap(meta)||!isMap(meta.cabecera)||!isMap(meta.dbMeta)||!Array.isArray(meta.bloques)||blocks.length!==meta.bloques.length)throw new Error("Metadatos de copia incompletos.");
+  const groups=new Map(KEYS.map(k=>[k,[]])),seen=new Set();
+  for(let i=0;i<blocks.length;i++){
+    const {id,data:b}=blocks[i],desc=meta.bloques[i];
+    if(!b||!desc||id!==desc.id||seen.has(id)||b.generacion!==meta.generacion||b.cuenta!==desc.cuenta||b.periodo!==desc.periodo||b.fragmento!==desc.fragmento||!groups.has(b.cuenta)||!Array.isArray(b.movimientos)||!Array.isArray(b.posiciones)||b.movimientos.length!==b.posiciones.length||b.movimientos.length!==desc.movimientos)throw new Error("Bloque de copia inconsistente.");
+    seen.add(id);
+    for(let j=0;j<b.movimientos.length;j++)groups.get(b.cuenta).push([b.posiciones[j],b.movimientos[j]]);
+  }
+  const ledger={...meta.dbMeta};
+  for(const k of KEYS){
+    const rows=groups.get(k).sort((a,b)=>a[0]-b[0]);
+    if(rows.some((entry,i)=>entry[0]!==i))throw new Error("Falta una posición original o hay una duplicada.");
+    ledger[k]=rows.map(x=>x[1]);
+  }
+  const raw={...meta.cabecera,db:ledger};
+  if(assertSource(raw)!==meta.movimientos)throw new Error("Cantidad de movimientos distinta en la reconstrucción.");
+  return raw;
+}
+async function makePlan(raw,generation){
+  const sourceCanonical=canonical(raw), sourceHash=await digest(sourceCanonical);
+  const {count,header,dbMeta,blocks}=partition(raw,generation);
+  const blockMeta=await Promise.all(blocks.map(async b=>({id:b.id,cuenta:b.data.cuenta,periodo:b.data.periodo,fragmento:b.data.fragmento,movimientos:b.data.movimientos.length,bytes:docSize(TARGET+"/"+b.id,b.data),sha256:await digest(canonical(b.data))})));
+  const metaId=generation+"__meta";
+  const meta={schemaVersion:2,estado:"staging",generacion:generation,origen:{ruta:SOURCE.join("/"),sha256:sourceHash,revision:raw.revision??null,updatedAt:raw.updatedAt??null},cabecera:header,dbMeta,bloques:blockMeta,movimientos:count,preparadoEn:new Date().toISOString()};
+  if(docSize(TARGET+"/"+metaId,meta)>BLOCK_LIMIT)throw new Error("Metadatos demasiado grandes; revisar el diseño antes de copiar.");
+  const reconstructed=assemble(meta,blocks);
+  if(canonical(reconstructed)!==sourceCanonical)throw new Error("La reconstrucción local no coincide exactamente con la Caja.");
+  const largest=Math.max(docSize(TARGET+"/"+metaId,meta),...blockMeta.map(b=>b.bytes));
+  const docs=[{id:metaId,data:meta},...blocks];
+  if(docs.length>199||docs.reduce((t,b)=>t+docSize(TARGET+"/"+b.id,b.data),0)>6*1024*1024)throw new Error("Copia demasiado grande para esta etapa de prueba; no escribir.");
+  return {generation,count,sourceCanonical,sourceHash,metaId,meta,blocks,docs,largest};
+}
+
+// El estado activo se decide mediante metadatos/puntero. Los bloques conservan
+// su formato original de preparación y sólo se reescriben si cambia contenido.
+async function verificarGeneracion(meta,blocks){
+  if(!["staging","active"].includes(meta?.estado)||meta.schemaVersion!==2||typeof meta.generacion!=="string"||!Array.isArray(meta.bloques))throw new Error("Generación inválida");
+  const ids=new Set();
+  if(blocks.length!==meta.bloques.length)throw new Error("Cantidad de bloques incompleta");
+  for(let i=0;i<blocks.length;i++){
+    const b=blocks[i],d=meta.bloques[i];
+    if(!b||!d||b.id!==d.id||ids.has(b.id)||!b.id.startsWith(meta.generacion+"__")||b.data?.schemaVersion!==2)throw new Error("Identidad de bloque inválida");
+    if(await digest(canonical(b.data))!==d.sha256||docSize(TARGET+"/"+b.id,b.data)!==d.bytes)throw new Error("Contenido de bloque alterado");
+    ids.add(b.id);
+  }
+  const raw=assemble(meta,blocks),hash=await digest(canonical(raw));
+  const expected=meta.estado==="staging"?meta.origen:meta.actual;
+  if(!expected||expected.sha256!==hash||Number(expected.revision??0)!==Number(raw.revision??0))throw new Error("Huella o revisión de generación incorrecta");
+  return {raw,hash};
+}
+
+const OLD={revision:2791,count:1611,hash:"c41bddc1853843949d1fea02050007111565f727c296ba5bee5580b4b9b39e20"};
+const ACCOUNTS=[["deudaPesos","Deuda $"],["deudaUsd","Deuda u$s"],["fondoPesosMovs","Fondo común $"],["fondoUsdMovs","Fondo común u$s"],["santanderMovs","Santander $"],["santanderUsdMovs","Santander u$s"]];
+const $=id=>document.getElementById(id),fmt=v=>Number(v).toLocaleString("es-AR");
+let authorized=null,epoch=0,busy=false,last=null;
+async function checkPermission(user){
+  const i=identities[user?.uid];
+  if(!i||String(user.email||"").toLowerCase()!==i.email)throw new Error("La sesión no corresponde a Emilio ni Juan.");
+  const p=await getDocFromServer(doc(db,"cq_operaciones_usuarios",i.key));
+  if(!p.exists()||p.metadata.fromCache)throw new Error("No se pudo comprobar el permiso de Gerencia.");
+  const u=p.data();
+  if(String(u.email||"").toLowerCase()!==i.email||!Array.isArray(u.modulos)||!u.modulos.includes("gerencia"))throw new Error("La cuenta no tiene Gerencia habilitada.");
+  return i;
+}
+function confirmed(s){
+  if(!s.exists()||s.metadata.fromCache||s.metadata.hasPendingWrites)throw new Error("No se recibió un documento confirmado por servidor.");
+  return s.data();
+}
+function current(seq,uid){return seq===epoch&&authorized===uid&&auth.currentUser?.uid===uid;}
+
+// La única vía de acceso a Firestore que se pasa a la comprobación es getDocFromServer.
+async function readConfirmed(path){
+  const s=await getDocFromServer(doc(db,...path.split("/")));
+  if(!s||s.metadata?.fromCache||s.metadata?.hasPendingWrites)throw Error("Lectura sin confirmar: "+path);
+  return s.exists()?s.data():null;
+}
+async function comprobar(lectura,gen,progress=()=>{}){
+  if(!/^prep_[A-Za-z0-9_-]+$/.test(gen)||gen.startsWith("prep_test_")||gen.length>200)throw Error("Identificador de preparación inválido");
+  const sourcePath=SOURCE.join("/"),controlPath=TARGET+"/control_activo",metaPath=TARGET+"/"+gen+"__meta";
+  const controlA=await lectura(controlPath);
+  if(controlA!==null)throw Error("Ya existe control_activo. No usar este comprobador previo al corte.");
+  const raw=await lectura(sourcePath);if(!raw)throw Error("No se encontró la Caja original");
+  const count=assertSource(raw),original=canonical(raw),hash=await digest(original);
+  let meta=null,stageHash=null,blocks=0,maxBytes=null,stageError=null,exact=false;
+  try{
+    meta=await lectura(metaPath);
+    if(!meta||meta.generacion!==gen||meta.estado!=="staging"||meta.origen?.ruta!==sourcePath||meta.soloPrueba===true||meta.tipo==="backup"||!Array.isArray(meta.bloques)||meta.bloques.length>199)throw Error("No se encontró una preparación válida con ese identificador");
+    const ids=new Set();
+    for(const item of meta.bloques){
+      if(!item||typeof item.id!=="string"||!item.id.startsWith(gen+"__")||!/^[A-Za-z0-9_-]+$/.test(item.id)||item.id===gen+"__meta"||ids.has(item.id))throw Error("Lista de bloques inválida");
+      ids.add(item.id);
+    }
+    const copies=[];
+    for(let i=0;i<meta.bloques.length;i+=8){
+      const batch=meta.bloques.slice(i,i+8);
+      const data=await Promise.all(batch.map(async b=>({id:b.id,data:await lectura(TARGET+"/"+b.id)})));
+      copies.push(...data);progress("Comprobando bloques: "+copies.length+" de "+meta.bloques.length+"…");
+    }
+    const verified=await verificarGeneracion(meta,copies);
+    stageHash=verified.hash;blocks=copies.length;
+    maxBytes=Math.max(docSize(metaPath,meta),...copies.map(b=>docSize(TARGET+"/"+b.id,b.data)));
+    exact=stageHash===hash&&canonical(verified.raw)===original&&meta.origen.revision===raw.revision;
+    const metaAgain=await lectura(metaPath);
+    if(!metaAgain||canonical(metaAgain)!==canonical(meta))throw Error("La preparación cambió durante la comprobación");
+  }catch(e){stageError=String(e?.message||e);exact=false;}
+  progress("Comprobando nuevamente la Caja original…");
+  const rawAgain=await lectura(sourcePath),controlB=await lectura(controlPath);
+  if(!rawAgain||canonical(rawAgain)!==original)throw Error("La Caja original cambió durante la comprobación. Volvé a verificar.");
+  if(controlB!==null)throw Error("Se detectó una activación durante la comprobación. Detener el proceso.");
+  const backupExact=hash===OLD.hash&&raw.revision===OLD.revision&&count===OLD.count;
+  const report={estado:exact?"COINCIDENCIA COMPLETA: copia V2 igual al origen; no está activada":"NO CONFIRMADO: no activar",fecha:new Date().toISOString(),revision:raw.revision,updatedAt:raw.updatedAt,cuentas:Object.fromEntries(KEYS.map(k=>[k,raw.db[k].length])),movimientos:count,sha256Origen:hash,sha256RespaldoAnterior:OLD.hash,respaldoAnteriorIdentico:backupExact,generacion:gen,revisionCopia:meta?.origen?.revision??null,sha256Copia:stageHash,bloquesVerificados:blocks,mayorDocumentoBytesEstimados:maxBytes,copiaIdentica:exact,errorCopia:stageError,controlActivoExiste:false,origenEstableDuranteLectura:true};
+  return {raw,report};
+}
+function status(id,t,k=""){const e=$(id);e.textContent=t;e.className=k;}
+function buttons(){
+  $("read").disabled=busy||!authorized;$("generation").disabled=busy;
+  $("download").disabled=busy||!authorized||!last;$("copy").disabled=busy||!authorized||!last;
+}
+function show(r){
+  const q=r.report;$("result").hidden=false;
+  status("verdict",q.copiaIdentica?"✓ Caja original y copia V2 coinciden íntegramente. V2 sigue sin activar.":"La copia no se pudo confirmar. No activar.",""+(q.copiaIdentica?"ok":"bad"));
+  $("rev").textContent=String(q.revision);$("count").textContent=fmt(q.movimientos);$("blocks").textContent=fmt(q.bloquesVerificados);$("active").textContent="No";
+  status("backupMatch",q.respaldoAnteriorIdentico?"✓ El respaldo del 27/12 es idéntico a la Caja actual.":"El respaldo del 27/12 difiere de la Caja actual; usar el nuevo JSON.",q.respaldoAnteriorIdentico?"ok":"warn");
+  status("stageMatch",q.copiaIdentica?"✓ Huella completa, todos los registros, IDs, orden y demás campos coinciden.":"No se verificó la copia: "+(q.errorCopia||"El contenido no coincide con el origen."),q.copiaIdentica?"ok":"bad");
+  const body=$("accounts");body.replaceChildren();
+  for(const [k,label] of ACCOUNTS){const tr=document.createElement("tr");for(const v of [label,fmt(q.cuentas[k])]){const td=document.createElement("td");td.textContent=v;tr.append(td);}body.append(tr);}
+  $("report").textContent=JSON.stringify(q,null,2);
+}
+onAuthStateChanged(auth,async user=>{
+  const seq=++epoch;authorized=null;last=null;busy=false;$("result").hidden=true;status("progress","");buttons();
+  if(!user){status("session","Iniciá sesión en Caja Gerencia en este mismo navegador y recargá.");return;}
+  try{const i=await checkPermission(user);if(seq!==epoch||auth.currentUser?.uid!==user.uid)return;authorized=user.uid;status("session","Sesión verificada: "+i.name+".");buttons();}
+  catch(e){if(seq===epoch)status("session","No se pudo autorizar: "+String(e?.message||e),"bad");}
+},e=>status("session",String(e?.message||e),"bad"));
+$("generation").addEventListener("input",()=>{last=null;$("result").hidden=true;buttons();});
+$("read").addEventListener("click",async()=>{
+  if(busy||!authorized)return;
+  const seq=epoch,uid=authorized,gen=$("generation").value.trim();last=null;busy=true;$("result").hidden=true;buttons();
+  status("progress","Leyendo Caja y copia desde Firebase…");
+  try{
+    await checkPermission(auth.currentUser);
+    const ensure=()=>{if(!current(seq,uid))throw Error("La sesión cambió. Comprobación cancelada.");};
+    ensure();const r=await comprobar(async path=>{ensure();const v=await readConfirmed(path);ensure();return v;},gen,t=>{if(current(seq,uid))status("progress",t);});ensure();
+    last=r;show(r);status("progress","Lectura finalizada. No se modificó Firebase.","ok");
+  }catch(e){if(current(seq,uid))status("progress","Comprobación detenida: "+String(e?.message||e),"bad");}
+  finally{if(seq===epoch){busy=false;buttons();}}
+});
+$("download").addEventListener("click",()=>{
+  if(!last||busy||!authorized||auth.currentUser?.uid!==authorized)return;
+  const q=last.report,obj={formato:"cq-caja-respaldo-integral-v1",fuente:"Firestore · lectura directa confirmada",ruta:SOURCE.join("/"),exportadoEn:q.fecha,sha256:q.sha256Origen,estadisticas:{movimientos:q.movimientos,cuentas:q.cuentas},documento:last.raw,tiposEspeciales:[]};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:"application/json;charset=utf-8"}));
+  const a=document.createElement("a");a.href=url;a.download="caja-gerencia-produccion-revision-"+q.revision+".json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  status("action","Descarga generada. Verificá el archivo en Descargas.","ok");
+});
+$("copy").addEventListener("click",async()=>{
+  if(!last||busy||!authorized||auth.currentUser?.uid!==authorized)return;
+  try{await navigator.clipboard.writeText(JSON.stringify(last.report,null,2));status("action","Informe copiado.","ok");}
+  catch(e){status("action","Abrí Huellas y detalles para seleccionar y copiar el informe.","warn");}
+});
+buttons();
+</script></body></html>
