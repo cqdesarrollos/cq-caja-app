@@ -1,0 +1,310 @@
+<!doctype html><html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>CQ · Activación Caja Gerencia V2</title>
+<style>
+:root{color-scheme:light;--ink:#193b34;--muted:#627970;--green:#285d52;--border:#d9e3dc;--bg:#f4f4f0}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:#193c34;color:white;padding:18px 20px;font-weight:750}
+main{max-width:700px;margin:auto;padding:20px 15px 32px}h1{font-size:25px;line-height:1.2;margin:6px 0 10px}h2{font-size:17px;margin:0 0 8px}
+section{background:#fff;border:1px solid var(--border);border-radius:14px;padding:16px;margin:14px 0}
+p{margin:8px 0;overflow-wrap:anywhere}.muted{font-size:13px;color:var(--muted)}.tag{display:inline-block;padding:5px 11px;border-radius:20px;background:#e5f0e9;color:var(--green);font-size:12px;font-weight:700}
+label{display:block;font-size:13px;font-weight:650;margin-top:12px}input{width:100%;padding:12px;border:1px solid #ccd8d1;border-radius:9px;font:inherit;color:var(--ink);margin-top:6px}
+button{width:100%;margin-top:12px;border:1px solid var(--green);border-radius:10px;padding:12px;background:var(--green);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+button.secondary{background:#eef5f1;color:var(--green)}button:disabled{background:#e5e9e6;color:#84928a;border-color:#d8e0db;cursor:default}.ok,.bad,.warn{padding:11px;border-radius:9px}.ok{background:#e0f2e8;color:#205d47}.bad{background:#fbe9e7;color:#a63e36}.warn{background:#fff0d6;color:#795017}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.stat{border:1px solid var(--border);border-radius:10px;padding:11px}.stat small{display:block;color:var(--muted);font-size:12px}.stat strong{font-size:21px;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 4px;border-bottom:1px solid #e4e9e5}td:last-child,th:last-child{text-align:right}code{font-size:12px;overflow-wrap:anywhere}pre{font:12px/1.45 system-ui;white-space:pre-wrap;overflow-wrap:anywhere} [hidden]{display:none!important}
+
+.check{display:flex;align-items:flex-start;gap:10px;margin-top:14px;font-size:14px;font-weight:500}.check input{width:20px;height:20px;flex:0 0 auto;margin:2px 0 0}.danger{background:#9d442d;border-color:#9d442d}.muted{overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+</style></head><body><header>CQ Desarrollos · Gerencia</header><main>
+<span class="tag">Corte definitivo · R5</span><h1>Activación de Caja Gerencia V2</h1>
+<p>La Caja anterior quedará conservada y bloqueada para escritura mediante las reglas de corte. No se borrarán movimientos ni respaldos.</p>
+<section><h2>1. Comprobar versión actual</h2><p id="session" role="status">Verificando sesión…</p><button id="check" disabled>Verificar Caja y 40 bloques</button><p id="status" role="status" aria-live="polite"></p><pre id="summary" hidden></pre></section>
+<section id="step2" hidden><h2>2. Respaldo y autorización</h2><p class="warn">No ejecutar si hubo cambios en Caja desde la verificación, existe un pendiente o Dot no confirmó las reglas publicadas.</p>
+<button id="download" class="secondary">Descargar respaldo íntegro de la revisión comprobada</button>
+<label class="check"><input type="checkbox" id="backup">Verifiqué que el archivo de respaldo se descargó y está guardado fuera de GitHub.</label>
+<label class="check"><input type="checkbox" id="rules">Dot confirmó en producción la publicación exacta de las reglas de corte probadas, con el puntero todavía ausente.</label>
+<label class="check"><input type="checkbox" id="pause">Emilio, Juan y los usuarios de las apps vinculadas están sin operaciones pendientes y pausaron las cargas. Cerraron las pestañas antiguas de Caja.</label>
+<label for="phrase">Escribí ACTIVAR CAJA V2 para confirmar el corte único.</label><input id="phrase" autocomplete="off">
+<button class="danger" id="activate" disabled>Activar Caja V2 definitivamente</button><p id="result" role="status" aria-live="polite"></p></section>
+<section id="after" hidden><h2>Confirmación de activación</h2><p id="done"></p><p>Antes de retomar el trabajo, recarguen Caja Gerencia y las aplicaciones vinculadas; verifiquen los saldos y el tipo de cambio. Si algo no coincide, mantengan la pausa.</p></section>
+</main><script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import {initializeAuth,onAuthStateChanged,browserLocalPersistence,indexedDBLocalPersistence,browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import {getFirestore,doc,getDocFromServer,runTransaction} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+if(location.protocol!=='https:'||location.hostname!=='cqdesarrollos.github.io'||!location.pathname.startsWith('/cq-caja-app/')){document.body.textContent='Abrí esta herramienta desde el sitio HTTPS de Caja Gerencia.';throw Error('Entorno no autorizado');}
+const cfg={
+  apiKey:"AIzaSyAf7vM8Og4jSe7QGHQUK-afvuXka9MCKU8",
+  authDomain:"cq-mano-de-obra.firebaseapp.com",
+  projectId:"cq-mano-de-obra",
+  storageBucket:"cq-mano-de-obra.firebasestorage.app",
+  messagingSenderId:"502127540211",
+  appId:"1:502127540211:web:8daefc75bdaafad412c486"
+};
+const identities={"Vtq9qj0SCLNLDEqOhsp1JKT5TG83":{email:"emilio@cqgerencia.com",key:"emilio",name:"Emilio"},"hQRn6PR4ibOnCujRxuxzZl6iIkk1":{email:"juan@cqgerencia.com",key:"juan",name:"Juan"}};
+/* CQ Caja Gerencia V2: motor de bloques, sin Firebase ni escrituras.
+   R5: motor de partición y reconstrucción de Caja. */
+const SOURCE=["cq_caja","gastos_compartidos_v1"], TARGET="cq_caja_gerencia_v2", LIMIT=1048576, BLOCK_LIMIT=240*1024;
+const KEYS=["deudaPesos","deudaUsd","fondoPesosMovs","fondoUsdMovs","santanderMovs","santanderUsdMovs"];
+const enc=new TextEncoder();
+function stringSize(v){return enc.encode(v).length+1;}
+function docNameSize(path){return 16+path.split("/").reduce((s,k)=>s+stringSize(k),0);}
+function isMap(v){return !!v&&typeof v==="object"&&(Object.getPrototypeOf(v)===Object.prototype||Object.getPrototypeOf(v)===null);}
+function size(v){
+  if(v===null||typeof v==="boolean")return 1;
+  if(typeof v==="number")return 8;
+  if(typeof v==="string")return stringSize(v);
+  if(Array.isArray(v))return v.reduce((sum,x)=>sum+size(x),0);
+  if(isMap(v))return 32+Object.entries(v).reduce((sum,[k,x])=>sum+stringSize(k)+size(x),0);
+  throw new Error("Tipo de dato especial no compatible con esta etapa. No se copiará nada.");
+}
+function docSize(path,v){return docNameSize(path)+size(v);}
+function canonical(v){
+  if(v===null||typeof v==="boolean"||typeof v==="string")return JSON.stringify(v);
+  if(typeof v==="number"){
+    if(!Number.isFinite(v)||Object.is(v,-0)||Number.isInteger(v)&&!Number.isSafeInteger(v))throw new Error("Número no representable sin pérdida; operación detenida.");
+    return JSON.stringify(v);
+  }
+  if(Array.isArray(v))return "["+v.map(canonical).join(",")+"]";
+  if(isMap(v))return "{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canonical(v[k])).join(",")+"}";
+  throw new Error("Tipo de dato especial no compatible con esta etapa.");
+}
+async function digest(text){
+  const bytes=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(text)));
+  return Array.from(bytes,n=>n.toString(16).padStart(2,"0")).join("");
+}
+function assertSource(raw){
+  if(!isMap(raw)||!isMap(raw.db)||!KEYS.every(k=>Array.isArray(raw.db[k])))throw new Error("Documento de Caja Gerencia incompleto o inesperado.");
+  canonical(raw);
+  const ids=new Set();
+  for(const k of KEYS)for(const m of raw.db[k]){
+    if(!isMap(m)||m.id===null||m.id===undefined||String(m.id)==="")throw new Error("Movimiento sin ID. No se copiará nada.");
+    const id=String(m.id);
+    if(ids.has(id))throw new Error("ID repetido en Caja. No se copiará nada.");
+    ids.add(id);
+    if(typeof m.fecha!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(m.fecha)||!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/.test(m.fecha))throw new Error("Fecha de movimiento no válida. No se copiará nada.");
+  }
+  return ids.size;
+}
+function partition(raw,generation){
+  const count=assertSource(raw);
+  const header=Object.fromEntries(Object.entries(raw).filter(([k])=>k!=="db"));
+  const dbMeta=Object.fromEntries(Object.entries(raw.db).filter(([k])=>!KEYS.includes(k)));
+  const buckets=new Map();
+  for(const account of KEYS)for(let index=0;index<raw.db[account].length;index++){
+    const mov=raw.db[account][index], month=mov.fecha.slice(0,7), key=account+"|"+month;
+    if(!buckets.has(key))buckets.set(key,{account,month,rows:[]});
+    buckets.get(key).rows.push({index,mov});
+  }
+  const blocks=[];
+  for(const {account,month,rows} of buckets.values()){
+    let ordinal=0,block=null,blockId="",used=0;
+    const next=()=>{
+      ordinal++;blockId=generation+"__"+account+"__"+month+"__"+String(ordinal).padStart(3,"0");
+      block={schemaVersion:2,estado:"staging",generacion:generation,cuenta:account,periodo:month,fragmento:ordinal,posiciones:[],movimientos:[]};
+      used=docSize(TARGET+"/"+blockId,block);
+    };
+    const finish=()=>{if(block&&block.movimientos.length)blocks.push({id:blockId,data:block});};
+    next();
+    for(const row of rows){
+      // Un array ocupa la suma de sus elementos. La posición es un entero
+      // Firestore de 8 bytes y cada movimiento aporta su tamaño calculado.
+      const delta=8+size(row.mov);
+      if(used+delta>BLOCK_LIMIT){
+        if(!block.movimientos.length)throw new Error("Un movimiento supera el tamaño de seguridad del bloque.");
+        finish();next();
+        if(used+delta>BLOCK_LIMIT)throw new Error("Un movimiento supera el tamaño de seguridad del bloque.");
+      }
+      block.posiciones.push(row.index);block.movimientos.push(row.mov);used+=delta;
+    }
+    finish();
+  }
+  return {count,header,dbMeta,blocks};
+}
+function assemble(meta,blocks){
+  if(!isMap(meta)||!isMap(meta.cabecera)||!isMap(meta.dbMeta)||!Array.isArray(meta.bloques)||blocks.length!==meta.bloques.length)throw new Error("Metadatos de copia incompletos.");
+  const groups=new Map(KEYS.map(k=>[k,[]])),seen=new Set();
+  for(let i=0;i<blocks.length;i++){
+    const {id,data:b}=blocks[i],desc=meta.bloques[i];
+    if(!b||!desc||id!==desc.id||seen.has(id)||b.generacion!==meta.generacion||b.cuenta!==desc.cuenta||b.periodo!==desc.periodo||b.fragmento!==desc.fragmento||!groups.has(b.cuenta)||!Array.isArray(b.movimientos)||!Array.isArray(b.posiciones)||b.movimientos.length!==b.posiciones.length||b.movimientos.length!==desc.movimientos)throw new Error("Bloque de copia inconsistente.");
+    seen.add(id);
+    for(let j=0;j<b.movimientos.length;j++)groups.get(b.cuenta).push([b.posiciones[j],b.movimientos[j]]);
+  }
+  const ledger={...meta.dbMeta};
+  for(const k of KEYS){
+    const rows=groups.get(k).sort((a,b)=>a[0]-b[0]);
+    if(rows.some((entry,i)=>entry[0]!==i))throw new Error("Falta una posición original o hay una duplicada.");
+    ledger[k]=rows.map(x=>x[1]);
+  }
+  const raw={...meta.cabecera,db:ledger};
+  if(assertSource(raw)!==meta.movimientos)throw new Error("Cantidad de movimientos distinta en la reconstrucción.");
+  return raw;
+}
+async function makePlan(raw,generation){
+  const sourceCanonical=canonical(raw), sourceHash=await digest(sourceCanonical);
+  const {count,header,dbMeta,blocks}=partition(raw,generation);
+  const blockMeta=await Promise.all(blocks.map(async b=>({id:b.id,cuenta:b.data.cuenta,periodo:b.data.periodo,fragmento:b.data.fragmento,movimientos:b.data.movimientos.length,bytes:docSize(TARGET+"/"+b.id,b.data),sha256:await digest(canonical(b.data))})));
+  const metaId=generation+"__meta";
+  const meta={schemaVersion:2,estado:"staging",generacion:generation,origen:{ruta:SOURCE.join("/"),sha256:sourceHash,revision:raw.revision??null,updatedAt:raw.updatedAt??null},cabecera:header,dbMeta,bloques:blockMeta,movimientos:count,preparadoEn:new Date().toISOString()};
+  if(docSize(TARGET+"/"+metaId,meta)>BLOCK_LIMIT)throw new Error("Metadatos demasiado grandes; revisar el diseño antes de copiar.");
+  const reconstructed=assemble(meta,blocks);
+  if(canonical(reconstructed)!==sourceCanonical)throw new Error("La reconstrucción local no coincide exactamente con la Caja.");
+  const largest=Math.max(docSize(TARGET+"/"+metaId,meta),...blockMeta.map(b=>b.bytes));
+  const docs=[{id:metaId,data:meta},...blocks];
+  if(docs.length>199||docs.reduce((t,b)=>t+docSize(TARGET+"/"+b.id,b.data),0)>6*1024*1024)throw new Error("Copia demasiado grande para esta etapa de prueba; no escribir.");
+  return {generation,count,sourceCanonical,sourceHash,metaId,meta,blocks,docs,largest};
+}
+
+// El estado activo se decide mediante metadatos/puntero. Los bloques conservan
+// su formato original de preparación y sólo se reescriben si cambia contenido.
+async function verificarGeneracion(meta,blocks){
+  if(!["staging","active"].includes(meta?.estado)||meta.schemaVersion!==2||typeof meta.generacion!=="string"||!Array.isArray(meta.bloques))throw new Error("Generación inválida");
+  const ids=new Set();
+  if(blocks.length!==meta.bloques.length)throw new Error("Cantidad de bloques incompleta");
+  for(let i=0;i<blocks.length;i++){
+    const b=blocks[i],d=meta.bloques[i];
+    if(!b||!d||b.id!==d.id||ids.has(b.id)||!b.id.startsWith(meta.generacion+"__")||b.data?.schemaVersion!==2)throw new Error("Identidad de bloque inválida");
+    if(await digest(canonical(b.data))!==d.sha256||docSize(TARGET+"/"+b.id,b.data)!==d.bytes)throw new Error("Contenido de bloque alterado");
+    ids.add(b.id);
+  }
+  const raw=assemble(meta,blocks),hash=await digest(canonical(raw));
+  const expected=meta.estado==="staging"?meta.origen:meta.actual;
+  if(!expected||expected.sha256!==hash||Number(expected.revision??0)!==Number(raw.revision??0))throw new Error("Huella o revisión de generación incorrecta");
+  return {raw,hash};
+}
+async function activarEnMemoria(meta,blocks){
+  const {raw,hash}=await verificarGeneracion(meta,blocks);
+  if(meta.estado!=="staging")throw new Error("Sólo es posible preparar una generación de staging");
+  return {...meta,estado:"active",actual:{sha256:hash,revision:raw.revision??null,updatedAt:raw.updatedAt??null}};
+}
+// Mantener un único documento de control y sólo los bloques modificados.
+// No borrar bloques; los desreferenciados quedan fuera de la lectura activa.
+async function prepararActualizacion(meta,blocks,nextRaw){
+  if(meta.estado!=="active")throw new Error("Generación no activa: escritura bloqueada");
+  const {raw:previous}=await verificarGeneracion(meta,blocks);
+  const oldRev=Number(previous.revision),newRev=Number(nextRaw.revision);
+  if(!Number.isSafeInteger(oldRev)||!Number.isSafeInteger(newRev)||newRev!==oldRev+1)throw new Error("Revisión no consecutiva: escritura bloqueada");
+  const next=await makePlan(nextRaw,meta.generacion);
+  const newMeta={...next.meta,estado:"active",origen:meta.origen,preparadoEn:meta.preparadoEn,actual:{sha256:next.sourceHash,revision:newRev,updatedAt:nextRaw.updatedAt??null}};
+  if(docSize(TARGET+"/"+next.metaId,newMeta)>BLOCK_LIMIT)throw new Error("Documento de control cerca del límite");
+  const oldById=new Map(blocks.map(b=>[b.id,b.data])),newIds=new Set(next.blocks.map(x=>x.id));
+  const changed=next.blocks.filter(b=>!oldById.has(b.id)||canonical(oldById.get(b.id))!==canonical(b.data));
+  const retired=blocks.filter(b=>!newIds.has(b.id)).map(b=>b.id);
+  const result=await verificarGeneracion(newMeta,next.blocks);
+  if(canonical(result.raw)!==canonical(nextRaw))throw new Error("Reconstrucción de escritura no coincide");
+  return {metaId:next.metaId,meta:newMeta,blocks:next.blocks,changed,retired,totalWrites:changed.length+1,estimatedWriteBytes:docSize(TARGET+"/"+next.metaId,newMeta)+changed.reduce((n,b)=>n+docSize(TARGET+"/"+b.id,b.data),0)};
+}
+
+// Motor de corte: lectura íntegra y única transacción de tres escrituras.
+const GENERACION='prep_1798413120181_d3ecb5e4e1e149d48cc23fa359156bca';
+const ORIGEN=SOURCE.join('/'), META=TARGET+'/'+GENERACION+'__meta';
+const CONTROL=TARGET+'/control_activo', TC='cq_caja_publica/tipo_cambio';
+const APROBADO={revision:2791,hash:'c41bddc1853843949d1fea02050007111565f727c296ba5bee5580b4b9b39e20',count:1611,blocks:40};
+function ensure(ok,message){if(!ok)throw Error(message);}
+function tcValido(t,raw,state){return t?.schemaVersion===2&&t.estado===state&&t.revision===raw.revision&&t.db?.lastTC===raw.db.lastTC&&typeof t.updatedAt==='string';}
+async function leerCorte(get){
+ const [raw,meta,control,tc]=await Promise.all([get(ORIGEN),get(META),get(CONTROL),get(TC)]);
+ ensure(raw&&meta,'No se encontró la Caja anterior o su copia.');
+ const count=assertSource(raw),hash=await digest(canonical(raw));
+ ensure(raw.revision===APROBADO.revision&&hash===APROBADO.hash&&count===APROBADO.count,'La Caja de origen cambió desde la última verificación. No activar: hace falta preparar y verificar una copia actualizada.');
+ ensure(Number.isFinite(raw.db.lastTC)&&raw.db.lastTC>0&&typeof raw.updatedAt==='string','Tipo de cambio o revisión de origen inválidos.');
+ ensure(meta.schemaVersion===2&&meta.generacion===GENERACION&&meta.origen?.ruta===ORIGEN&&meta.origen.revision===raw.revision&&meta.origen.sha256===hash&&meta.soloPrueba!==true&&meta.tipo!=='backup'&&Array.isArray(meta.bloques)&&meta.bloques.length===APROBADO.blocks,'Metadatos de la copia no coinciden con la generación aprobada.');
+ const seen=new Set();
+ for(const b of meta.bloques){ensure(typeof b.id==='string'&&b.id.startsWith(GENERACION+'__')&&/^[A-Za-z0-9_-]+$/.test(b.id)&&!seen.has(b.id)&&b.id!==GENERACION+'__meta','Identificador de bloque inválido.');seen.add(b.id);}
+ const blocks=[];
+ for(let i=0;i<meta.bloques.length;i+=8)blocks.push(...await Promise.all(meta.bloques.slice(i,i+8).map(async b=>({id:b.id,data:await get(TARGET+'/'+b.id)}))));
+ const v=await verificarGeneracion(meta,blocks);
+ ensure(v.hash===hash&&canonical(v.raw)===canonical(raw),'La copia no coincide íntegramente con el origen.');
+ let estado;
+ if(control===null){
+  ensure(meta.estado==='staging','La copia no está en preparación.');
+  ensure(tc===null||tcValido(tc,raw,'preparacion'),'Puente de tipo de cambio inesperado. No activar.');
+  estado='preparacion';
+ }else{
+  ensure(control.schemaVersion===2&&control.estado==='active'&&control.generacion===GENERACION&&control.metaId===GENERACION+'__meta'&&meta.estado==='active'&&tcValido(tc,raw,'active'),'Se encontró un control activo inesperado o inconsistente.');
+  estado='active';
+ }
+ return {raw,meta,blocks,control,tc,hash,estado,count,revision:raw.revision,cuentas:Object.fromEntries(KEYS.map(k=>[k,raw.db[k].length]))};
+}
+async function verificarLectura(get){
+ const a=await leerCorte(get);
+ for(const [path,v] of [[ORIGEN,a.raw],[META,a.meta],[CONTROL,a.control],[TC,a.tc]])ensure(canonical(await get(path))===canonical(v),'Cambió el estado durante la lectura. Volvé a verificar.');
+ return a;
+}
+async function activarCorte({transact,comprobarSesion,expectedHash}){
+ ensure(expectedHash===APROBADO.hash,'No hay comprobación previa válida.');
+ return transact(async ({get,set})=>{
+  await comprobarSesion(get);
+  const r=await leerCorte(get);
+  ensure(r.estado==='preparacion'&&r.control===null,'La Caja ya está activada: no repetir el corte.');
+  ensure(r.hash===expectedHash,'El origen cambió desde la comprobación.');
+  const meta=await activarEnMemoria(r.meta,r.blocks);
+  const control={schemaVersion:2,estado:'active',generacion:GENERACION,metaId:GENERACION+'__meta'};
+  const tc={schemaVersion:2,estado:'active',db:{lastTC:r.raw.db.lastTC},revision:r.revision,updatedAt:r.raw.updatedAt};
+  set(META,meta);
+  set(TC,tc);
+  set(CONTROL,control);
+  return {revision:r.revision,hash:r.hash,movimientos:r.count};
+ });
+}
+
+
+const app=initializeApp(cfg), auth=initializeAuth(app,{persistence:[browserLocalPersistence,indexedDBLocalPersistence,browserSessionPersistence]}),db=getFirestore(app);
+const $=id=>document.getElementById(id);
+let uid=null,seq=0,busy=false,last=null,downloaded=false,attempted=false;
+function safePending(){if(localStorage.getItem('cq_caja_pending_journal_v1')!==null)throw Error('Hay un journal local de Caja sin resolver. No activar. Abrí Caja Gerencia y resolvé los pendientes sin borrarlos.');}
+function ref(p){return doc(db,...p.split('/'));}
+function fromSnap(s){if(!s||s.metadata?.fromCache||s.metadata?.hasPendingWrites)throw Error('Lectura no confirmada por el servidor.');return s.exists()?s.data():null;}
+async function remote(p){return fromSnap(await getDocFromServer(ref(p)));}
+function verifyUid(who){ensure(who&&uid===who&&auth.currentUser?.uid===who,'La sesión cambió. Operación detenida.');}
+async function permiso(get,who){
+ verifyUid(who);
+ const i=identities[who];ensure(i&&String(auth.currentUser?.email||'').toLowerCase()===i.email,'Sesión no autorizada.');
+ const p=await get('cq_operaciones_usuarios/'+i.key);
+ ensure(p&&String(p.email||'').toLowerCase()===i.email&&Array.isArray(p.modulos)&&p.modulos.includes('gerencia'),'No se comprobó el permiso de Gerencia.');
+ verifyUid(who);safePending();
+}
+function resetConfirm(){downloaded=false;for(const id of ['backup','rules','pause'])$(id).checked=false;$('phrase').value='';}
+function toggle(){const can=!!uid&&!busy;$('check').disabled=!can;$('download').disabled=!can||!last||attempted;$('activate').disabled=!can||!last||last.estado!=='preparacion'||attempted||!downloaded||!['backup','rules','pause'].every(i=>$(i).checked)||$('phrase').value.trim()!=='ACTIVAR CAJA V2';for(const id of ['backup','rules','pause','phrase'])$(id).disabled=busy||attempted;}
+function say(id,text,style=''){const e=$(id);e.textContent=text;e.className=style;}
+function render(r){
+ $('summary').hidden=false;
+ $('summary').textContent='Revisión: '+r.revision+'\nMovimientos: '+r.count.toLocaleString('es-AR')+'\nBloques: '+r.blocks.length+'\nHuella: '+r.hash+'\nEstado: '+(r.estado==='active'?'ACTIVA':'PREPARACIÓN');
+ if(r.estado==='active'){$('step2').hidden=true;$('after').hidden=false;say('done','Activación confirmada: revisión '+r.revision+', '+r.count.toLocaleString('es-AR')+' movimientos. El origen y la V2 coinciden.','ok');}
+ else{$('step2').hidden=attempted;$('after').hidden=true;}
+}
+onAuthStateChanged(auth,async user=>{
+ const now=++seq;uid=null;last=null;resetConfirm();$('step2').hidden=true;$('summary').hidden=true;toggle();
+ if(!user){say('session','Iniciá sesión en Caja Gerencia en este mismo navegador y recargá esta página.');return;}
+ const i=identities[user.uid];
+ if(!i||String(user.email||'').toLowerCase()!==i.email){say('session','Solo Emilio o Juan pueden autorizar este corte.','bad');return;}
+ uid=user.uid;
+ try{await permiso(remote,user.uid);if(now!==seq)return;say('session','Sesión verificada: '+i.name+'.','ok');}
+ catch(e){if(now===seq){uid=null;say('session',e.message,'bad');}}
+ toggle();
+});
+$('check').onclick=async()=>{
+ if(!uid||busy)return;
+ const who=uid;last=null;busy=true;resetConfirm();$('step2').hidden=true;$('summary').hidden=true;toggle();say('status','Leyendo el origen y todos los bloques. No se está escribiendo nada.');
+ try{await permiso(remote,who);const r=await verificarLectura(remote);verifyUid(who);safePending();last=r;render(r);say('status',r.estado==='active'?'La activación ya existe. No repetir.':'Comprobación íntegra aprobada. No se modificó Firebase.','ok');}
+ catch(e){say('status',String(e?.message||e),'bad');}
+ finally{busy=false;toggle();}
+};
+$('download').onclick=()=>{
+ if(!last||busy||!uid||attempted)return;
+ try{verifyUid(uid);safePending();const a=document.createElement('a');const obj={formato:'cq-caja-respaldo-integral-v1',ruta:ORIGEN,exportadoEn:new Date().toISOString(),sha256:last.hash,documento:last.raw};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));a.href=url;a.download='caja-gerencia-antes-del-corte-revision-'+last.revision+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),20000);downloaded=true;say('result','Descarga generada. Comprobá que existe en Descargas.','ok');}
+ catch(e){say('result',e.message,'bad');}toggle();
+};
+for(const id of ['backup','rules','pause','phrase'])$(id).addEventListener('input',toggle);
+$('activate').onclick=async()=>{
+ toggle();if($('activate').disabled)return;
+ if(!confirm('Este es el corte definitivo. La Caja anterior queda bloqueada para escrituras. ¿Confirmás que todos los usuarios pausaron las operaciones y las reglas de corte están publicadas?'))return;
+ const who=uid,expectedHash=last.hash;busy=true;attempted=true;toggle();say('result','Verificando nuevamente y ejecutando la única transacción de corte. No cierres esta página.','warn');
+ try{
+  await permiso(remote,who);
+  await activarCorte({expectedHash,comprobarSesion:get=>permiso(get,who),transact:fn=>runTransaction(db,tx=>fn({get:async path=>fromSnap(await tx.get(ref(path))),set:(path,value)=>{verifyUid(who);safePending();tx.set(ref(path),value);}}))});
+  const r=await verificarLectura(remote);verifyUid(who);ensure(r.estado==='active','No se pudo comprobar el control activo.');
+  last=r;render(r);say('status','Activación y reconstrucción confirmadas desde Firebase.','ok');
+ }catch(e){last=null;say('result','No se pudo confirmar el corte: '+String(e?.message||e)+'. Mantené la pausa. No vuelvas a activar. Pulsá solo Verificar Caja y 40 bloques y consultá el resultado.','bad');}
+ finally{busy=false;toggle();}
+};
+window.addEventListener('beforeunload',e=>{if(busy&&attempted){e.preventDefault();e.returnValue='';}});
+</script></body></html>
