@@ -723,6 +723,67 @@ const auth=initializeAuth(app,{
 });
 const db=getFirestore(app);
 const cqSDKProd={__cqProduction:true,db,doc,setDoc,getDoc,getDocFromServer,onSnapshot,runTransaction,FieldPath,arrayUnion};
+
+// Solo el historial: se consulta el manifiesto V2 o la cabecera histórica.
+window.cqCajaLeerFechasRespaldo=async function(ids, f){
+  const user=auth.currentUser, profile=window._cqAuthProfile;
+  const actual=()=>!!user&&auth.currentUser===user&&!!profile&&window._cqAuthProfile===profile&&
+    window._cqFirebase===f&&window._cqFirebaseReady&&cqCajaRemoteLoaded;
+  if(!actual()||!Array.isArray(ids)||ids.length>14||
+     ids.some(id=>typeof id!=='string'||!/^caja_\d{4}-\d{2}-\d{2}$/.test(id))||
+     new Set(ids).size!==ids.length)throw Error('Consulta de respaldos inválida.');
+  if(!ids.length)return [];
+  const root='projects/'+app.options.projectId+'/databases/(default)/documents/';
+  const controller=new AbortController();
+  let timer;
+  const deadline=new Promise((_,reject)=>{
+    timer=setTimeout(()=>{controller.abort();reject(Error('La consulta de respaldos excedió el tiempo de espera.'));},12000);
+  });
+  const str=v=>typeof v?.stringValue==='string'?v.stringValue:'';
+  async function batch(records,fieldPaths){
+    if(!records.length)return new Map();
+    const paths=records.map(x=>root+x.path), expected=new Set(paths), out=new Map();
+    let data;
+    for(let i=0;i<2;i++){
+      const token=await Promise.race([user.getIdToken(i===1),deadline]);
+      if(!actual()||controller.signal.aborted)throw Error('La sesión cambió durante la consulta.');
+      const res=await Promise.race([fetch('https://firestore.googleapis.com/v1/'+root.slice(0,-1)+':batchGet',{
+        method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},credentials:'omit',
+        redirect:'error',cache:'no-store',signal:controller.signal,
+        body:JSON.stringify({documents:paths,mask:{fieldPaths}})
+      }),deadline]);
+      if(res.status===401&&i===0)continue;
+      if(!res.ok)throw Error('No se pudo consultar el historial ('+res.status+').');
+      data=await Promise.race([res.json(),deadline]);break;
+    }
+    if(!actual()||!Array.isArray(data))throw Error('No se pudo confirmar el historial.');
+    for(const row of data){
+      const name=row?.found?.name||row?.missing;
+      if(!expected.has(name)||out.has(name))throw Error('Respuesta inesperada del historial.');
+      out.set(name,row.found?row.found.fields||{}:null);
+    }
+    if(out.size!==paths.length)throw Error('El historial recibido está incompleto.');
+    return new Map(records.map(rec=>[rec.id,out.get(root+rec.path)]));
+  }
+  try{
+    const legacyPath=id=>({id,path:'cq_caja_backups/'+id});
+    const v2=f.cajaV2?await batch(ids.map(id=>({id,path:'cq_caja_gerencia_v2/bak_'+id+'__meta'})),
+      ['tipo','estado','generacion','cabecera.createdAt','cabecera.fecha']):new Map();
+    const legacy=await batch(ids.filter(id=>v2.get(id)==null).map(legacyPath),['createdAt','fecha']);
+    return ids.flatMap(id=>{
+      const meta=v2.get(id);
+      if(meta){
+        if(str(meta.tipo)!=='backup'||str(meta.estado)!=='staging'||str(meta.generacion)!=='bak_'+id)
+          throw Error('Metadatos de respaldo V2 inesperados.');
+        const header=meta.cabecera?.mapValue?.fields||{};
+        return [{id,fecha:id.slice(5),createdAt:str(header.createdAt)}];
+      }
+      const old=legacy.get(id);
+      return old&&(str(old.createdAt)||str(old.fecha))?[{id,fecha:id.slice(5),createdAt:str(old.createdAt)}]:[];
+    });
+  }finally{clearTimeout(timer);}
+};
+
 let cqCorteUnsub=null,cqCCObserver=null;
 document.addEventListener('cq-caja-remote-ready',()=>{
   const f=window._cqFirebase;
@@ -5907,23 +5968,17 @@ async function cqRenderBackups(){
     return;
   }
   box.innerHTML='<div class="cq-backup-status">Buscando backups…</div>';
-  var f=window._cqFirebase, encontrados=[];
+  var f=window._cqFirebase;
   try{
-    // Sólo consulta al entrar a esta pantalla. Máximo 14 lecturas.
-    for(var i=0;i<CQ_CAJA_BACKUP_KEEP_DAYS;i++){
-      var fecha=cqCajaFechaDesdeOffset(i);
-      var ref=f.doc(f.db,CQ_CAJA_BACKUP_COLLECTION,cqCajaBackupDocId(fecha));
-      var snap=await f.getDoc(ref);
-      if(snap.exists()&&snap.data()&&snap.data().db){
-        encontrados.push({id:cqCajaBackupDocId(fecha),fecha:fecha,data:snap.data()});
-      }
-    }
+    const ids=Array.from({length:CQ_CAJA_BACKUP_KEEP_DAYS},(_,i)=>cqCajaBackupDocId(cqCajaFechaDesdeOffset(i)));
+    const encontrados=await window.cqCajaLeerFechasRespaldo(ids,f);
+    if(window._cqFirebase!==f||!window._cqFirebaseReady||!cqCajaRemoteLoaded)return;
     if(!encontrados.length){
       box.innerHTML='<div class="cq-backup-status">No se encontraron backups diarios.</div>';
       return;
     }
     box.innerHTML=encontrados.map(function(b){
-      var creado=b.data.createdAt?formatDateTime(b.data.createdAt):'';
+      var creado=b.createdAt?formatDateTime(b.createdAt):'';
       return '<div class="cq-backup-item"><div><div class="cq-backup-date">'+escapeHTML(cqFmtBackupFecha(b.fecha))+'</div>'+
         '<div class="cq-backup-meta">Backup automático'+(creado?' · '+escapeHTML(creado):'')+'</div></div>'+
         '<button class="cq-backup-restore" onclick="cqRestaurarBackupCaja(\''+escapeHTML(b.id)+'\')">Restaurar</button></div>';
